@@ -131,7 +131,7 @@ for page, protocols in (
         seen.add(obj['protocol'])
     assert seen == protocols, seen ^ protocols
 assert sum(p.figures for p in pages.values()) == 8
-assert pages['reference.html'].fields == 104
+assert pages['reference.html'].fields == 107
 assert 'field-GeoUpdate-Enabled' in pages['reference.html'].ids
 assert 'GeoUpdate:\n  Enabled: true' in (root / 'config.yml').read_text()
 assert 'field-Nodes-ControllerConfig-RealityFallbackSpeedLimit' in pages['reference.html'].ids
@@ -140,4 +140,4 @@ assert all(x.is_file() and x.suffix in ('.css','.html','.js','.yml','.json','.zi
 with zipfile.ZipFile(root / 'RealityPilot.zip') as package:
     assert set(package.namelist()) == {'RealityPilot/' + f for f in ('config.json', 'Plugin.php', 'Subscription.php')}
     assert package.testzip() is None
-print('Links and anchors OK, 20 chapters, 8 figures, 104 fields, plugin archive verified')
+print('Links and anchors OK, 20 chapters, 8 figures, 107 fields, plugin archive verified')

@@ -47,9 +47,9 @@ ref_groups = [
     ('nodes', '面板与独立节点', 26, 43),
     ('sync', '同步与计费', 44, 50),
     ('sniff', '嗅探、DNS 与路由', 51, 60),
-    ('tls', 'REALITY 与证书', 61, 82),
-    ('fallback', 'REALITY 限速与协议回落', 83, 90),
-    ('limits', '限速与设备数', 91, 104),
+    ('tls', 'REALITY 与证书', 61, 85),
+    ('fallback', 'REALITY 限速与协议回落', 86, 93),
+    ('limits', '限速与设备数', 94, 107),
 ]
 
 

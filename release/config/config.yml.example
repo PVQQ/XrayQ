@@ -73,6 +73,8 @@ Nodes:
 
       # Xboard tls=2 时自动读取面板 REALITY。下面两个开关只控制本地覆盖。
       RequireREALITY: false # 设为 true 时只接受面板下发的 Vless + REALITY，禁止本地覆盖
+      # 仅用于单一父节点。启用前设 RequireREALITY 为 true，额外域名不能重复父节点。
+      # AdditionalRealityTargets: [{ServerName: extra.example.org, Dest: "extra.example.org:443"}]
       EnableREALITY: false
       DisableLocalREALITYConfig: true
       # 本地覆盖需把上面两项分别改为 true、false 并取消下方注释。

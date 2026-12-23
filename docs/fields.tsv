@@ -59,6 +59,9 @@ EnableDNS|布尔值|设为 true 时，自动生成的直连出口按 DNSType 解
 DNSType|AsIs、Use 系列、Force 系列|保留域名用 AsIs。需要先查地址，可选 UseIP、UseIPv4、UseIPv6、UseIPv4v6 或 UseIPv6v4。查不到就停止连接，用对应的 ForceIP、ForceIPv4、ForceIPv6、ForceIPv4v6 或 ForceIPv6v4。两种地址都写时，排在前面的先查。IPOnDemand 在路由里设置。
 EnableProxyProtocol|布尔值|仅在前置代理会发送 PROXY 头，而且只有可信代理能连进来时开启。发给后端的 PROXY 头另看 ProxyProtocolVer。
 RequireREALITY|布尔值|仅接受面板下发的 Vless + REALITY，且禁止本地覆盖。首次校验失败时不监听，后续校验失败时保留原监听。check 不访问面板。此项不检查自定义入口，也不指定 TLS 密钥交换组。
+AdditionalRealityTargets|列表|实验选项。RequireREALITY 开启时可按 ServerName 指定额外的 Dest（主机和端口），共用父节点授权和计费。默认关闭。
+ServerName|字符串|额外的完整 SNI 域名，不支持通配符。
+Dest|字符串|该域名对应的固定 TLS 目标，例如 extra.example.org:443。
 EnableREALITY|布尔值|用面板下发的 REALITY 时保留 false，面板里的 tls=2 仍生效。改用本机配置时设为 true，同时将 DisableLocalREALITYConfig 设为 false。
 DisableLocalREALITYConfig|布尔值|设为 true 后，节点只用面板的 REALITY 参数。想改成普通 TLS，还得一起改面板、证书和客户端。
 REALITYConfigs|对象，手动覆盖时填写|仅在本地覆盖时填写。指定目标和允许的域名。私钥或 Short ID 留空时可沿用面板已有的值，其余字段需逐项核对。

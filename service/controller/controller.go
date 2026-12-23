@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"sync"
 	"time"
-	"xrayq/internal/targetmux"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/xtls/xray-core/common/protocol"
@@ -23,6 +22,7 @@ import (
 	"xrayq/common/limiter"
 	"xrayq/common/mylego"
 	"xrayq/common/serverstatus"
+	"xrayq/internal/targetmux"
 )
 
 type LimitInfo struct {

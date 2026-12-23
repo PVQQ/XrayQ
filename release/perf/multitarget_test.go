@@ -14,7 +14,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -50,9 +53,13 @@ func multiTest(t *testing.T, mode string, live bool) {
 	_, pub, _ := strings.Cut(keys[1], ": ")
 	const sid = "0123456789abcdef"
 	port := freePort()
+	sites := names
+	if !live && os.Getenv("XRAYQ_SINGLE") == "1" {
+		sites = names[:1]
+	}
 	var targets []obj
 	var addresses []string
-	for i, name := range names {
+	for i, name := range sites {
 		dest := name + ":443"
 		if !live {
 			target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +77,7 @@ func multiTest(t *testing.T, mode string, live bool) {
 		}
 	}
 	body := bytes.Repeat([]byte("test"), 16384)
+	var revoke, served atomic.Bool
 	var hits, up, down, wrong, users atomic.Int64
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, _ := io.ReadAll(r.Body)
@@ -96,6 +104,11 @@ func multiTest(t *testing.T, mode string, live bool) {
 			data = obj{"protocol": "vless", "server_port": port, "network": mode, "networkSettings": settings, "tls": 2, "flow": flow, "tls_settings": obj{"server_name": names[0], "private_key": priv, "short_id": sid, "dest": addresses[0]}}
 		case "/api/v2/server/user":
 			users.Add(1)
+			if revoke.Load() {
+				data = obj{"users": []obj{{"id": 2, "uuid": "713eeb09-6602-4865-ae5b-1091cb165e23"}}}
+				served.Store(true)
+				break
+			}
 			data = obj{"users": []obj{{"id": 1, "uuid": user}}}
 		case "/api/v2/server/alivelist":
 			data = obj{"alive": obj{}}
@@ -123,6 +136,9 @@ func multiTest(t *testing.T, mode string, live bool) {
 	}))
 	t.Cleanup(panel.Close)
 	ctl := obj{"ListenIP": host, "RequireREALITY": true, "DisableLocalREALITYConfig": true, "PushInterval": 1, "PullInterval": 2, "AdditionalRealityTargets": targets}
+	if len(targets) == 0 {
+		delete(ctl, "AdditionalRealityTargets")
+	}
 	node := obj{"PanelType": "Xboard", "ApiConfig": obj{"ApiHost": panel.URL, "ApiKey": "test", "NodeType": "Vless", "NodeID": 100}, "ControllerConfig": ctl}
 	outgoing := filepath.Join(dir, "out.json")
 	allow := obj{"action": "allow", "ip": []string{host}, "port": origin.Listener.Addr().(*net.TCPAddr).Port}
@@ -135,7 +151,7 @@ func multiTest(t *testing.T, mode string, live bool) {
 	t.Cleanup(func() { stop(proc) })
 	ready(port)
 	address := fmt.Sprintf("%s:%d", host, port)
-	for i, name := range names {
+	for i, name := range sites {
 		t.Run("fallback-"+name, func(t *testing.T) {
 			cfg := &tls.Config{ServerName: name, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}}
 			if live {
@@ -164,15 +180,27 @@ func multiTest(t *testing.T, mode string, live bool) {
 	if live {
 		return
 	}
+	if os.Getenv("XRAYQ_REQUESTS") == "" {
+		time.Sleep(1200 * time.Millisecond)
+	}
 	if up.Load() != 0 || down.Load() != 0 {
 		t.Fatal("billed fallback")
 	}
 	if c, e := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", address, &tls.Config{InsecureSkipVerify: true, ServerName: "unknown.invalid"}); e == nil {
 		c.Close()
-		t.Fatal("unknown name accepted")
+		if len(sites) > 1 {
+			t.Fatal("unknown name accepted")
+		}
 	}
 	newClient := func(name, id string) *http.Client {
-		stream := obj{"network": mode, "security": "reality", "realitySettings": obj{"serverName": name, "password": pub, "shortId": sid, "fingerprint": "chrome"}}
+		fp := os.Getenv("XRAYQ_FP")
+		if fp == "" {
+			fp = "chrome"
+		}
+		stream := obj{"network": mode, "security": "reality", "realitySettings": obj{"serverName": name, "password": pub, "shortId": sid, "fingerprint": fp}}
+		if fp == "none" {
+			delete(stream["realitySettings"].(obj), "fingerprint")
+		}
 		if mode == "xhttp" {
 			stream["xhttpSettings"] = settings
 		}
@@ -193,29 +221,88 @@ func multiTest(t *testing.T, mode string, live bool) {
 	transfer := func(c *http.Client) bool {
 		res, e := c.Post(origin.URL, "application/octet-stream", bytes.NewReader(body))
 		if e != nil {
+			if os.Getenv("XRAYQ_REQUESTS") != "" {
+				t.Logf("POST: %v", e)
+			}
 			return false
 		}
 		defer res.Body.Close()
 		got, e := io.ReadAll(res.Body)
+		if e != nil || !bytes.Equal(got, body) {
+			t.Logf("response status=%d bytes=%d err=%v", res.StatusCode, len(got), e)
+		}
 		return e == nil && bytes.Equal(got, body)
 	}
 	var clients []*http.Client
-	for _, name := range names {
+	for i := range 4 {
+		name := sites[i%len(sites)]
 		c := newClient(name, user)
 		clients = append(clients, c)
 		if !transfer(c) {
 			t.Fatalf("authorized transfer failed: %s", name)
 		}
 	}
-	if transfer(newClient(names[3], "5cdb25b0-0236-4fdc-aab6-8b711479c459")) || hits.Load() != 4 {
-		t.Fatal("unauthorized transfer")
+	for _, name := range sites {
+		if transfer(newClient(name, "5cdb25b0-0236-4fdc-aab6-8b711479c459")) || hits.Load() != 4 {
+			t.Fatalf("unauthorized transfer %s", name)
+		}
 	}
-	want := int64(len(body) * 4)
+	count := 0
+	if raw := os.Getenv("XRAYQ_REQUESTS"); raw != "" {
+		n, e := strconv.Atoi(raw)
+		if e != nil || n < 1 || n > 100000 {
+			t.Fatal("invalid XRAYQ_REQUESTS")
+		}
+		count = n
+		lat := make([]time.Duration, n)
+		var failed atomic.Int64
+		var wg sync.WaitGroup
+		start := time.Now()
+		for j := range 12 {
+			wg.Go(func() {
+				for i := j; i < n; i += 12 {
+					before := time.Now()
+					if !transfer(clients[i%4]) {
+						failed.Add(1)
+					}
+					lat[i] = time.Since(before)
+				}
+			})
+		}
+		wg.Wait()
+		elapsed := time.Since(start)
+		slices.Sort(lat)
+		t.Logf("bench mode=%s names=%d requests=%d failed=%d rps=%.1f p95_ms=%.2f peak_MiB=%.1f", mode, len(sites), n, failed.Load(), float64(n)/elapsed.Seconds(), float64(lat[95*n/100])/1e6, float64(memory(proc.Process.Pid, "VmHWM"))/1024)
+		if failed.Load() != 0 || hits.Load() != int64(4+n) {
+			t.Fatal("load failed")
+		}
+	}
+	want := int64(len(body) * (4 + count))
 	for end := time.Now().Add(6 * time.Second); time.Now().Before(end) && (up.Load() < want || down.Load() < want); {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Logf("parent=100 uid=1 requests=%d up=%d down=%d", hits.Load(), up.Load(), down.Load())
-	if wrong.Load() != 0 || users.Load() == 0 || up.Load() < want || down.Load() < want || up.Load() >= want*2 || down.Load() >= want*2 {
+	if wrong.Load() != 0 || users.Load() == 0 || up.Load() < want || down.Load() < want || up.Load() >= want+want/50 || down.Load() >= want+want/50 {
 		t.Fatal("parent billing mismatch")
+	}
+
+	if count == 0 {
+		beforeUp, beforeDown := up.Load(), down.Load()
+		revoke.Store(true)
+		for end := time.Now().Add(6 * time.Second); !served.Load() && time.Now().Before(end); {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !served.Load() {
+			t.Fatal("no parent refresh")
+		}
+		time.Sleep(300 * time.Millisecond)
+		for _, name := range sites {
+			if transfer(newClient(name, user)) || hits.Load() != 4 {
+				t.Fatalf("revoked UUID still accepted for %s", name)
+			}
+		}
+		if wrong.Load() != 0 || up.Load() != beforeUp || down.Load() != beforeDown {
+			t.Fatalf("unexpected parent totals %d/%d", up.Load(), down.Load())
+		}
 	}
 }

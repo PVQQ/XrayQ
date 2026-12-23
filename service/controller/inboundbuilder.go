@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"xrayq/internal/targetmux"
 
 	"github.com/sagernet/sing-shadowsocks/shadowaead_2022"
 	C "github.com/sagernet/sing/common"
@@ -20,6 +19,7 @@ import (
 	"xrayq/api"
 	"xrayq/common/compat"
 	"xrayq/common/mylego"
+	"xrayq/internal/targetmux"
 )
 
 // SniffingSettings keeps the original destination for unconfigured nodes.
@@ -57,7 +57,6 @@ func (c *Config) SniffingExclusions() (*compat.Exclusions, error) {
 	return compat.NewExclusions(c.Sniffing.DomainsExcluded, c.Sniffing.IPsExcluded)
 }
 
-// InboundBuilder build Inbound config for different protocol
 func (c *Config) targetsFor(node *api.NodeInfo) ([]targetmux.Target, error) {
 	if err := c.CheckTargets(); err != nil {
 		return nil, err
