@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"errors"
 	"xrayq/common/limiter"
 	"xrayq/common/mylego"
+	"xrayq/internal/targetmux"
 )
 
 type SniffingConfig struct {
@@ -18,6 +20,8 @@ type SniffingConfig struct {
 type FallbackKbps int64
 
 type Config struct {
+	AdditionalRealityTargets []targetmux.Target `mapstructure:"AdditionalRealityTargets"`
+
 	Sniffing                  *SniffingConfig                  `mapstructure:"Sniffing"`
 	UsePanelInterval          bool                             `mapstructure:"UsePanelInterval"`
 	PullInterval              int                              `mapstructure:"PullInterval"`
@@ -69,4 +73,15 @@ type REALITYConfig struct {
 	MaxClientVer     string   `mapstructure:"MaxClientVer"`
 	MaxTimeDiff      uint64   `mapstructure:"MaxTimeDiff"`
 	ShortIds         []string `mapstructure:"ShortIds"`
+}
+
+func (c *Config) CheckTargets() error {
+	if len(c.AdditionalRealityTargets) == 0 {
+		return nil
+	}
+	if !c.RequireREALITY || (c.EnableREALITY && !c.DisableLocalREALITYConfig) {
+		return errors.New("AdditionalRealityTargets requires RequireREALITY and panel credentials")
+	}
+	_, err := targetmux.Table(c.AdditionalRealityTargets)
+	return err
 }

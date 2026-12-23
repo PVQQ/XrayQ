@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync"
 	"time"
+	"xrayq/internal/targetmux"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/xtls/xray-core/common/protocol"
@@ -31,6 +32,7 @@ type LimitInfo struct {
 }
 
 type Controller struct {
+	targets       *targetmux.Mux
 	offline       *newV2board.Offline
 	offlineUntil  time.Time
 	retryRevokeAt time.Time
@@ -127,6 +129,11 @@ func (c *Controller) Start() error {
 	if newNodeInfo.Port == 0 {
 		return errors.New("server port must > 0")
 	}
+	defer func() {
+		if c.done == nil {
+			c.targets.Stop()
+		}
+	}()
 	c.nodeInfo = newNodeInfo
 	c.Tag = c.buildNodeTag()
 
@@ -215,6 +222,7 @@ func (c *Controller) Close() error {
 	if c.done != nil {
 		<-c.done
 	}
+	c.targets.Stop()
 	if c.offline != nil {
 		c.offline.Close()
 		c.offline = nil
@@ -297,7 +305,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 	if nodeInfoChanged {
 		if !reflect.DeepEqual(c.nodeInfo, newNodeInfo) {
 			// Validate before tearing down a working listener.
-			if c.config.RequireREALITY || newNodeInfo.NodeType != "Shadowsocks-Plugin" {
+			if len(c.config.AdditionalRealityTargets) > 0 || c.config.RequireREALITY || newNodeInfo.NodeType != "Shadowsocks-Plugin" {
 				if _, err := InboundBuilder(c.config, newNodeInfo, c.Tag); err != nil {
 					c.logger.Print(err)
 					return nil
@@ -450,7 +458,32 @@ func (c *Controller) addNewTag(node *api.NodeInfo) error {
 }
 
 func (c *Controller) addTagPair(node *api.NodeInfo, tag string) error {
-	in, err := InboundBuilder(c.config, node, tag)
+	var pending *targetmux.Mux
+	if len(c.config.AdditionalRealityTargets) > 0 {
+		entries, err := c.config.targetsFor(node)
+		if err != nil {
+			return err
+		}
+		pending, err = targetmux.Start(entries)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if pending != nil {
+				pending.Stop()
+			}
+		}()
+		cloned := *node
+		r := *node.REALITYConfig
+		r.Dest = pending.Addr().String()
+		r.ServerNames = nil
+		for _, entry := range entries {
+			r.ServerNames = append(r.ServerNames, entry.ServerName)
+		}
+		cloned.REALITYConfig = &r
+		node = &cloned
+	}
+	in, err := buildInbound(c.config, node, tag)
 	if err != nil {
 		return err
 	}
@@ -464,6 +497,11 @@ func (c *Controller) addTagPair(node *api.NodeInfo, tag string) error {
 	if err := c.addOutbound(out); err != nil {
 		_ = c.removeInbound(tag)
 		return err
+	}
+	if pending != nil {
+		c.targets.Stop()
+		c.targets = pending
+		pending = nil
 	}
 	return nil
 }

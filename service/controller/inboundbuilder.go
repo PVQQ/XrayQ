@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"xrayq/internal/targetmux"
 
 	"github.com/sagernet/sing-shadowsocks/shadowaead_2022"
 	C "github.com/sagernet/sing/common"
@@ -57,7 +58,32 @@ func (c *Config) SniffingExclusions() (*compat.Exclusions, error) {
 }
 
 // InboundBuilder build Inbound config for different protocol
+func (c *Config) targetsFor(node *api.NodeInfo) ([]targetmux.Target, error) {
+	if err := c.CheckTargets(); err != nil {
+		return nil, err
+	}
+	r := node.REALITYConfig
+	if node.NodeType != "Vless" || !node.EnableREALITY || r == nil || len(r.ServerNames) != 1 || r.ProxyProtocolVer != 0 {
+		return nil, fmt.Errorf("multi-target requires one panel Vless REALITY server name and xver=0")
+	}
+	entries := append([]targetmux.Target{{ServerName: r.ServerNames[0], Dest: r.Dest}}, c.AdditionalRealityTargets...)
+	if _, err := targetmux.Table(entries); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// Validate before replacing the current listener. No sockets are opened here.
 func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.InboundHandlerConfig, error) {
+	if len(config.AdditionalRealityTargets) > 0 {
+		if _, err := config.targetsFor(nodeInfo); err != nil {
+			return nil, err
+		}
+	}
+	return buildInbound(config, nodeInfo, tag)
+}
+
+func buildInbound(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.InboundHandlerConfig, error) {
 	// Enforce the panel's security mode before installing or replacing a listener.
 	// A local override must never mask an accidental TLS downgrade in Xboard.
 	if config.RequireREALITY && (!nodeInfo.EnableREALITY || nodeInfo.NodeType != "Vless" ||

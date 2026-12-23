@@ -44,7 +44,7 @@ func launch(dir, exe string, config obj) *exec.Cmd {
 	check(e)
 	check(os.WriteFile(file, b, 0600))
 	args := []string{"-c", file}
-	if exe == os.Args[2] {
+	if len(os.Args) > 2 && exe == os.Args[2] {
 		args = append([]string{"run"}, args...)
 	}
 	c := exec.Command(exe, args...)

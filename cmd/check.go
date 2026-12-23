@@ -243,6 +243,9 @@ func checkNode(node *panel.NodesConfig) error {
 	if c == nil {
 		c = &controller.Config{}
 	}
+	if err := c.CheckTargets(); err != nil {
+		return err
+	}
 	if c.RequireREALITY && (a.NodeType != "Vless" || (c.EnableREALITY && !c.DisableLocalREALITYConfig)) {
 		return errors.New("RequireREALITY needs NodeType Vless and no local REALITY override")
 	}

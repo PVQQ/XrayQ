@@ -1,0 +1,37 @@
+name: REALITY multi-target lab
+on:
+  push:
+    branches: [feature/reality-multi-target]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Build server and pinned client
+        run: |
+          export CGO_ENABLED=0
+          go build -o "$RUNNER_TEMP/xrayq" .
+          go build -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main
+          echo "XRAYQ_BIN=$RUNNER_TEMP/xrayq" >> "$GITHUB_ENV"
+          echo "XRAY_BIN=$RUNNER_TEMP/xray" >> "$GITHUB_ENV"
+      - name: External TLS check
+        if: contains(github.event.head_commit.message, '[live-tls]')
+        env:
+          XRAYQ_LIVE_TLS: '1'
+        run: go test -v -count=1 -run '^TestLiveFallback$' ./release/perf
+      - name: Local integration
+        if: always()
+        run: |
+          test -x "$XRAYQ_BIN"
+          go test -v -count=1 -run '^Test(MultiTarget|RealitySamePort)$' ./release/perf
+      - name: Regression
+        if: always()
+        run: go test -count=1 -skip '^TestLego(Client|DNSCert|HTTPCert|RenewCert)$' ./app/... ./cmd/... ./common/... ./internal/... ./panel/... ./api/newV2board ./service/...
