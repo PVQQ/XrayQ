@@ -1,0 +1,39 @@
+name: ARM64 loopback
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['cmd/version.go', 'release/perf/**', '.github/workflows/arm64.yml']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Build native server and matching Xray client
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          test "$(uname -m)" = aarch64
+          go build -mod=readonly -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/xrayq" .
+          go build -mod=readonly -buildvcs=false -trimpath -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main
+      - name: Measure 128 concurrent loopback clients
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -o pipefail
+          ulimit -n 8192
+          go run -trimpath ./release/perf "$RUNNER_TEMP/xrayq" "$RUNNER_TEMP/xray" | tee "$RUNNER_TEMP/results.txt"
+          echo '### ARM64 · VLESS · 64 KiB per request · local HTTP origin' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' "$RUNNER_TEMP/results.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arm64-loopback
+          path: ${{ runner.temp }}/results.txt

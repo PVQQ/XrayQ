@@ -1,0 +1,288 @@
+<h2>自定义出口</h2>
+<p>只想让某个网站优先用 IPv6，可以在<a href="./routing.html#one-site">路由策略</a>里引用模板自带的 <code>IPv6v4_out</code>。固定源 IP 或转发到另一台代理时，再添加出口。</p>
+<nav class="jump" aria-label="出口示例"><a href="#out-defaults">默认出口</a><a href="#out-freedom">固定 IPv6</a><a href="#source-pool">定时换 IP</a><a href="#out-more">按协议找例子</a></nav>
+<p>在 <a href="./config.html">config.yml</a> 里找到下面这行。文件最外层是一对方括号，里面每个对象代表一个出口。</p>
+<pre data-lang="YAML · config.yml"><code>OutboundConfigPath: /etc/XrayQ/custom_outbound.json</code></pre>
+<h3 id="out-defaults">模板自带的出口</h3>
+<table><thead><tr><th>名称（tag）</th><th>作用</th></tr></thead><tbody>
+<tr><td>IPv4_out</td><td>默认出口。<code>UseIPv4v6</code> 先查 IPv4，查不到再查 IPv6。</td></tr>
+<tr><td>IPv6v4_out</td><td><code>UseIPv6v4</code> 先查 IPv6，查不到再查 IPv4。</td></tr>
+<tr><td>IPv6_out</td><td><code>UseIPv6</code> 先向内置 DNS 查询 IPv6。查询失败时，系统仍可能返回 IPv4。</td></tr>
+<tr><td>block</td><td>拒绝连接。模板用它拦截私网地址和识别出的 BitTorrent 流量。</td></tr>
+</tbody></table>
+<p>地址优先级只决定解析顺序。查到 IPv6 后如果连接超时，<code>UseIPv6v4</code> 也不保证会自动改连 IPv4。</p>
+<div class="downloads"><a download href="./custom_outbound.json">下载完整出口模板</a><a href="./warp.html">使用 WARP</a></div>
+<h3 id="out-freedom">Freedom · 固定一个 IPv6 地址</h3>
+<p>在服务器上运行 <code>ip -6 addr show scope global</code>，挑一个能上网的地址，替换下面的 <code>2001:db8::10</code>。把这个对象加到出口列表末尾，与前一项用逗号隔开。保留原来的四个出口。</p>
+<pre data-lang="JSON · 一个出口"><code id="fixed-v6">{
+  "tag": "fixed-v6",
+  "protocol": "freedom",
+  "sendThrough": "2001:db8::10",
+  "settings": {
+    "finalRules": [{"action": "block", "ip": ["geoip:private"]}]
+  },
+  "streamSettings": {
+    "sockopt": {"domainStrategy": "ForceIPv6"}
+  }
+}</code></pre>
+<table><thead><tr><th>参数</th><th>这个例子里怎么用</th></tr></thead><tbody>
+<tr><td><code>tag</code></td><td>出口的唯一名称。把<a href="./routing.html#one-site">网站规则</a>里的 <code>outboundTag</code> 改为 <code>fixed-v6</code> 才会用它。</td></tr>
+<tr><td><code>protocol</code></td><td><code>freedom</code> 让本机直接连接目标。也可以写 <code>direct</code>。</td></tr>
+<tr><td><code>sendThrough</code></td><td>本机发起连接时使用的源 IP。节点的 <code>SendIP</code> 只管自动生成的出口。</td></tr>
+<tr><td><code>settings.finalRules</code></td><td>域名解析后再查一次实际 IP。这里用 <code>block</code> 拒绝访问私网。</td></tr>
+<tr><td><code>streamSettings.sockopt.domainStrategy</code></td><td><code>ForceIPv6</code> 要求查到 IPv6。网站只有 IPv4 时，连接会失败。</td></tr>
+</tbody></table>
+<p>改好两份文件后，运行 <code>sudo xrayq check</code>，通过后再<a href="./config.html#apply">重启服务</a>。用新连接访问你指定的网站，核对它看到的源地址。</p>
+<details><summary>为什么路由和出口各拦一次私网？</summary>
+<p>选择出口时，节点可能只知道域名。等到准备连接时，才发现它指向内网。保留两处检查可以拦住这种情况。</p>
+<p><code>finalRules</code> 适用于有独立标签、直接连接目标的 <code>freedom</code> 出口。可按 <code>ip</code>、<code>port</code>、<code>network</code> 匹配。第一条匹配的规则决定放行（<code>allow</code>）或拒绝（<code>block</code>）。UDP 会逐包检查。</p></details>
+<h3 id="source-pool">每半小时换一个出口 IP</h3>
+<p>每半小时，新连接改用下一个源地址。已有连接继续使用原地址。例如，十个地址每五小时轮换一遍。<a href="https://github.com/{{OWNER}}/XrayQ/blob/main/docs/source-pool.md">云主机映射两个公网 IPv4 的配置方法</a>。</p>
+<div class="note">保存地址池后，运行 <code>sudo xrayq check --sources</code>，确认源 IP 已绑定到本机网卡。</div>
+<ol><li>用 <code>ip -6 addr show scope global</code> 核对本机地址。备份 <code>custom_outbound.json</code>，停掉原来改写出口的定时任务。</li>
+<li>打开<a href="./generator.html#pool">地址池生成器</a>，选要修改的出口。也可以照下面的例子，在 <code>IPv6v4_out</code> 里加上 <code>sendThroughPool</code>，与 <code>settings</code> 同级。去掉原来的 <code>sendThrough</code>，保留其他字段。</li>
+<li>确认 <a href="./routing.html#one-site">route.json</a> 把要轮换的流量交给这个出口。客户端直接发来 IPv4 地址时，IPv6 地址池不会生效。</li></ol>
+<pre data-lang="JSON · 替换同名出口"><code>{
+  "tag": "IPv6v4_out",
+  "protocol": "freedom",
+  "sendThroughPool": {
+    "ipv6": ["2001:db8::10", "2001:db8::11", "2001:db8::12"],
+    "intervalMinutes": 30
+  },
+  "settings": {"finalRules": [{"action": "block", "ip": ["geoip:private"]}]},
+  "streamSettings": {"sockopt": {"domainStrategy": "UseIPv6v4"}}
+}</code></pre>
+<p>例子只列了三个地址。请换成自己的地址，按轮换顺序填完。也可以加一组 <code>ipv4</code>。两组分别轮换，只填一个地址就固定用它。留空的那一组直接省略，系统会照常选源地址。地址池只用于标签唯一、没有前置代理的 freedom 出口。</p>
+<h3 id="pool-daily">每天在固定时间轮换</h3>
+<p>把上例中 <code>sendThroughPool</code> 的值换成下面这个对象。每天纽约时间 08:00、16:00 和 23:30 各换一次，过了午夜继续用 23:30 选中的地址。</p>
+<pre data-lang="JSON · sendThroughPool"><code>{
+  "ipv6": ["2001:db8::10", "2001:db8::11", "2001:db8::12"],
+  "dailyAt": ["08:00", "16:00", "23:30"],
+  "timeZone": "America/New_York"
+}</code></pre>
+<p>两种定时方式选一种。<code>dailyAt</code> 用 24 小时制，时区选下面一种写法，都不写时按 UTC 算。<code>intervalMinutes</code> 从 1970 年 1 月 1 日 00:00 UTC 算起，重启也不会从第一个地址重新开始。</p>
+<table><thead><tr><th>时区写法</th><th>夏令时</th></tr></thead><tbody>
+<tr><td><code>"timeZone": "America/New_York"</code></td><td>自动适配，全年都按当地时间换。中国填 <code>Asia/Shanghai</code>。</td></tr>
+<tr><td><code>"utcOffset": "-05:00"</code></td><td>固定时差，不适配。当地进入夏令时后，换地址的时间会晚一小时。</td></tr>
+</tbody></table>
+<p>时区名区分大小写，在服务器上运行 <code>timedatectl list-timezones</code> 可以查到。选带斜杠的名字或 <code>UTC</code>，不支持 <code>EST</code>、<code>Japan</code> 这类写法。</p>
+<details><summary>调钟那天会怎样？</summary>
+<p>以纽约为例。春天 02:00 直接跳到 03:00，定在 02:30 的轮换会在 03:00 进行。如果跳过了几个时刻，只合并换一次，中间的地址不会用到。秋天 01:00 到 02:00 会过两遍，定在 01:30 的轮换只在第一遍进行，不会换两次，也不会换回上一个地址。</p></details>
+<h3 id="pool-check">检查源地址和下次轮换时间</h3>
+<p>在服务所在的系统或容器里运行 <code>sudo xrayq check --sources</code>。它会读磁盘上的配置，核对网卡地址。没有改动配置时，也可以随时查看下一次轮换时间。</p>
+<table><thead><tr><th>输出</th><th>怎么看</th></tr></thead><tbody>
+<tr><td>scheduled</td><td>按时间表，现在轮到哪个地址。</td></tr>
+<tr><td>first local</td><td>从当前项开始，本机网卡上能找到的第一个地址。</td></tr>
+<tr><td>next / fixed</td><td>下一个地址和切换时间。fixed 表示固定使用一个地址。</td></tr>
+<tr><td>missing</td><td>本机没找到这个地址。检查会报错，先核对网卡和配置。</td></tr>
+</tbody></table>
+<p>检查通过后<a href="./config.html#apply">重启一次</a>，让服务读入新配置。之后到点自动切换。检查命令不会连接外网，也看不到 NAT 转换后的公网 IP。要验证实际出口，请在切换前后各新建一条连接，在目标端核对来源。</p>
+<details><summary>为什么到点了还显示旧 IP？</summary>
+<p>浏览器可能复用了原来的 TCP 连接，UDP 也可能沿用已有套接字。先断开重连，再核对路由和目标地址类型。临时开启 debug 后，<code>source pool bound</code> 会记录新连接绑定的本机地址。查完恢复原日志级别。</p>
+<p>如果系统报告源地址不可用，程序会依次尝试同组的其他地址。整组都无法绑定时，这次连接失败。目标网站超时不会触发换地址。需要回退时，恢复备份，检查后重启服务。</p></details>
+<h3 id="out-more">其他出口示例</h3>
+<p>下面每段只是一项。把需要的那一项加进数组，再在 <a href="./routing.html">route.json</a> 里用 <code>outboundTag</code> 指向它的 <code>tag</code>。新增出口不会自动改变现有连接。</p>
+<p>代理示例假设本机另有一个独立的代理程序。<code>address</code> 和 <code>port</code> 填那个程序的地址和端口。别指回接收这条请求的入口，否则流量会在两者之间打转。账号、密钥、证书域名都要换成自己的。</p>
+<p>给现有入口配客户端时，先看<a href="./inbound.html#in-pairs">两端参数对照表</a>。想把整条链路跑一遍，可以从<a href="./inbound.html#in-vision">本机 Vision 测试</a>开始。</p>
+<details class="example" id="out-blackhole"><summary>Blackhole · 拒绝连接</summary>
+<p><code>blackhole</code> 也可以写成 <code>block</code>。空的 <code>settings</code> 表示不返回自定义响应。模板已有名为 <code>block</code> 的出口，通常直接用它即可。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-blackhole">{
+  "tag": "via-blackhole",
+  "protocol": "blackhole",
+  "settings": {}
+}</code></pre>
+</details>
+<details class="example" id="out-socks"><summary>SOCKS5 · 交给本机代理</summary>
+<p><code>user</code> 和 <code>pass</code> 填上游代理的账号和密码。上游不要求登录时，删掉这两个字段。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-socks">{
+  "tag": "via-socks",
+  "protocol": "socks",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20880,
+    "user": "local",
+    "pass": "CHANGE_ME"
+  }
+}</code></pre>
+<p>如果还要转发 UDP，先确认上游也支持 SOCKS5 UDP。</p>
+</details>
+<details class="example" id="out-http"><summary>HTTP · 通过上游代理连接</summary>
+<p>地址和端口指向 HTTP 代理。<code>user</code>、<code>pass</code> 用于代理认证。要访问 HTTPS 网站，上游需允许 CONNECT。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-http">{
+  "tag": "via-http",
+  "protocol": "http",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20881,
+    "user": "local",
+    "pass": "CHANGE_ME"
+  }
+}</code></pre>
+<p>给这个出口写路由时，加上 <code>"network": "tcp"</code>，让 UDP 继续走其他出口。</p>
+</details>
+<details class="example" id="out-vless"><summary>VLESS · 连接本机的另一个服务</summary>
+<p><code>id</code> 填对方分配的 UUID。<code>encryption: "none"</code> 对应入口的 <code>decryption: "none"</code>。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-vless">{
+  "tag": "via-vless",
+  "protocol": "vless",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20884,
+    "id": "6f66806a-8541-4276-80e5-f1b958fc2e1b",
+    "encryption": "none"
+  }
+}</code></pre>
+<p>示例只供本机测试。对方开了 REALITY 或 XHTTP，还要按对方的配置填写 <code>streamSettings</code>。</p>
+</details>
+<details class="example" id="out-vision"><summary>VLESS + REALITY + Vision · 客户端出口</summary>
+<p>这个对象和<a href="./inbound.html#in-vision">本机 REALITY 入口</a>配套。单独运行 Xray 客户端时，使用入口页的完整 <code>vision-client.json</code> 即可。已经有客户端配置时，才需要把这一项加进它的出口数组。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-vision">{
+  "tag": "via-vision",
+  "protocol": "vless",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 18443,
+    "id": "REPLACE_UUID",
+    "encryption": "none",
+    "flow": "xtls-rprx-vision"
+  },
+  "streamSettings": {
+    "network": "tcp",
+    "security": "reality",
+    "realitySettings": {
+      "serverName": "vision.example.org",
+      "fingerprint": "chrome",
+      "password": "REPLACE_PUBLIC_KEY",
+      "shortId": "REPLACE_SHORT_ID"
+    }
+  }
+}</code></pre>
+<p>在另一台 XrayQ 上使用这个出口时，<code>address</code>、<code>port</code> 要指向那台机器能访问的上游入口。示例中的回环地址只供同机测试。<code>serverName</code> 对应上游允许的 SNI，<code>password</code> 填上游 REALITY 的公钥。<code>flow</code> 必须与该 UUID 的入口设置一致。</p>
+<p>如果只想让本机 SOCKS5 入口访问某个域名时走这个出口，可以在 <a href="./routing.html#one-site">route.json</a> 的拦截规则之后、通用规则之前加下面这一项。把域名换成你的测试网站。保留 <code>inboundTag</code>，避免把 <code>local-vision</code> 收到的流量又送回自己。</p>
+<pre data-lang="JSON · rules 数组中的一项"><code id="vision-rule">{
+  "inboundTag": ["local-test"],
+  "domain": ["full:example.org"],
+  "network": "tcp",
+  "outboundTag": "via-vision"
+}</code></pre>
+<p>上面这条规则配合<a href="./inbound.html#in-socks">名为 local-test 的入口</a>使用。用 <code>socks5h</code> 把域名交给代理。没有这个入口时，规则不会命中。撤销时先删规则，再删出口，最后检查配置并重启。</p>
+</details>
+<details class="example" id="out-vmess"><summary>VMess · 连接旧服务</summary>
+<p><code>id</code> 填上游给的 UUID。<code>security: "auto"</code> 让客户端选择 VMess 数据加密方式。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-vmess">{
+  "tag": "via-vmess",
+  "protocol": "vmess",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20885,
+    "id": "6f66806a-8541-4276-80e5-f1b958fc2e1b",
+    "security": "auto"
+  }
+}</code></pre>
+</details>
+<details class="example" id="out-trojan"><summary>Trojan · 校验上游证书</summary>
+<p><code>password</code> 填上游给的密码。<code>security</code> 选 <code>tls</code>。<code>serverName</code> 填证书上的域名，即使 <code>address</code> 用的是 IP。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-trojan">{
+  "tag": "via-trojan",
+  "protocol": "trojan",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20886,
+    "password": "CHANGE_ME"
+  },
+  "streamSettings": {
+    "security": "tls",
+    "tlsSettings": {"serverName": "proxy.example.org"}
+  }
+}</code></pre>
+</details>
+<details class="example" id="out-shadowsocks"><summary>Shadowsocks · 密码模式</summary>
+<p>把上游的加密方式填到 <code>method</code>，密码填到 <code>password</code>。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-shadowsocks">{
+  "tag": "via-shadowsocks",
+  "protocol": "shadowsocks",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20887,
+    "method": "aes-256-gcm",
+    "password": "CHANGE_ME"
+  }
+}</code></pre>
+</details>
+<details class="example" id="out-ss2022"><summary>Shadowsocks 2022 · 单用户密钥</summary>
+<p><code>password</code> 填上游给的 Base64 密钥。这里的 <code>method</code> 对应 16 字节密钥。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-ss2022">{
+  "tag": "via-ss2022",
+  "protocol": "shadowsocks",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20888,
+    "method": "2022-blake3-aes-128-gcm",
+    "password": "UkVQTEFDRV9USElTX0tFWQ=="
+  }
+}</code></pre>
+</details>
+<details class="example" id="out-hysteria"><summary>Hysteria 2 · 通过 QUIC 连接</summary>
+<p>两处 <code>version</code> 都填 2，<code>port</code> 是上游的 UDP 端口。密码放在 <code>hysteriaSettings.auth</code>，证书域名填在 <code>tlsSettings.serverName</code>。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-hysteria">{
+  "tag": "via-hysteria",
+  "protocol": "hysteria",
+  "settings": {
+    "address": "127.0.0.1",
+    "port": 20889,
+    "version": 2
+  },
+  "streamSettings": {
+    "network": "hysteria",
+    "security": "tls",
+    "hysteriaSettings": {
+      "version": 2,
+      "auth": "CHANGE_ME"
+    },
+    "tlsSettings": {
+      "serverName": "proxy.example.org",
+      "alpn": ["h3"]
+    }
+  }
+}</code></pre>
+</details>
+<details class="example" id="out-wireguard"><summary>WireGuard · 连接已有隧道</summary>
+<p><code>secretKey</code> 是本机私钥，<code>address</code> 是分配给本机的隧道地址。<code>publicKey</code> 和 <code>endpoint</code> 分别是对端公钥和连接地址。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-wireguard">{
+  "tag": "via-wireguard",
+  "protocol": "wireguard",
+  "settings": {
+    "secretKey": "UkVQTEFDRV9USElTX1BSSVZBVEVfS0VZX0ZJUlNUX18=",
+    "address": ["10.78.0.2/32"],
+    "peers": [
+      {
+        "publicKey": "UkVQTEFDRV9USElTX1BVQkxJQ19LRVlfRklSU1RfX18=",
+        "endpoint": "127.0.0.1:20890",
+        "allowedIPs": ["0.0.0.0/0"]
+      }
+    ],
+    "noKernelTun": true,
+    "domainStrategy": "ForceIPv4"
+  }
+}</code></pre>
+<p>这里使用用户态网络栈（<code>noKernelTun</code>）。<code>allowedIPs</code> 允许发往任意 IPv4 的流量通过这个对端。<code>ForceIPv4</code> 要求域名能解析出 IPv4。只有路由选中的请求才会走这条隧道。</p>
+</details>
+<details class="example" id="out-dns"><summary>DNS · 处理客户端发来的查询</summary>
+<p>把客户端发来的 DNS 查询交给内置 DNS。路由应同时限定入口和目标端口 53。<code>nonIPQuery: "reject"</code> 会拒绝 A 和 AAAA 之外的查询，例如 TXT。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-dns">{
+  "tag": "via-dns",
+  "protocol": "dns",
+  "settings": {"nonIPQuery": "reject"}
+}</code></pre>
+<p>只想让几个网站用指定的解析服务器，改 <a href="./dns.html#split">dns.json</a> 就够了。</p>
+</details>
+<details class="example" id="out-loopback"><summary>Loopback · 重新匹配路由</summary>
+<p>把请求标记成从 <code>second-pass</code> 进入，再查一次路由。<code>inboundTag</code> 只是新标签，不会额外开端口。</p>
+<pre data-lang="JSON · 一个出口"><code id="json-out-loopback">{
+  "tag": "via-loopback",
+  "protocol": "loopback",
+  "settings": {"inboundTag": "second-pass"}
+}</code></pre>
+<p>第一次选这个出口的规则必须限定原入口。另写一条匹配 <code>second-pass</code> 的规则，指向实际出口，否则可能反复匹配同一条规则。</p>
+</details>
+<p><a href="https://xtls.github.io/config/outbound.html">Xray 出站参数</a></p>

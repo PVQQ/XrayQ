@@ -1,0 +1,68 @@
+name: Publish guide
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'release/config/**', 'integrations/xboard/**', '.github/workflows/pages.yml']
+  pull_request:
+    branches: [main]
+    paths: ['docs/**', 'release/config/**', 'integrations/xboard/**', '.github/workflows/pages.yml']
+permissions:
+  contents: read
+concurrency:
+  # Pull requests only build. Do not let them wait for a deployment.
+  group: github-pages-${{ github.event.pull_request.number || 'publish' }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event.repository.fork == false && github.event.repository.name == 'XrayQ' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.archive.outputs.name }}
+    steps:
+      - id: archive
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: cedar2025/Xboard
+          ref: d826a3b32f73bde24acce2a3ab033c6538ce121d
+          path: upstream
+          sparse-checkout: app
+          persist-credentials: false
+      - name: Check the subscription plugin against the pinned Xboard code
+        run: php -d error_reporting=8191 integrations/xboard/test.php upstream
+      - name: Build the handbook, plugin and config generator
+        run: |
+          node --check docs/guide.js
+          node --check docs/generator.js
+          python3 -m pip install --disable-pip-version-check 'PyYAML==6.0.3'
+          python3 -B docs/build.py public
+          node docs/test.js public "$RUNNER_TEMP"
+          for z in "$RUNNER_TEMP"/trial?.zip; do unzip -tq "$z"; done
+          (cd public && sha256sum -c RealityPilot.zip.sha256)
+          python3 -B docs/check_site.py public
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: public
+          name: ${{ steps.archive.outputs.name }}
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

@@ -1,0 +1,70 @@
+<h2>REALITY 兼容性测试与独立部署</h2>
+<p class="lead">Safari 16 和 26 指纹可以共用一个 REALITY 端口。在本机测试中，Safari 16.0 指纹用 X25519，Safari 26.3 指纹用 X25519MLKEM768。</p>
+<p>只升级后端时，可保留原有节点和订阅。要在不中断旧服务的情况下验证新配置，可在<a href="#install">另一个端口安装测试服务</a>。</p>
+<h3 id="fingerprints">同一端口上的两种密钥交换</h3>
+<figure><figcaption>图 1　一个节点，两次独立的 REALITY 握手</figcaption>
+<div class="lane"><b>Safari 16.0</b><span>同一地址与端口 →<small>同一 UUID、SNI、公钥、Short ID</small></span><b>X25519</b></div>
+<div class="lane"><b>Safari 26.3</b><span>同一地址与端口 →<small>目标同时支持两种交换组</small></span><b>X25519MLKEM768</b></div>
+<div class="lane"><b>Xboard</b><span>Node Management ⇄<small>同一节点拉取用户、上报流量和在线 IP</small></span><b>一个 XrayQ</b></div></figure>
+<table><thead><tr><th>本机测试组合</th><th>Safari 16.0</th><th>Safari 26.3</th></tr></thead><tbody>
+<tr><td>VLESS + TCP + Vision + REALITY</td><td>X25519</td><td>X25519MLKEM768</td></tr>
+<tr><td>VLESS + XHTTP + REALITY</td><td>X25519</td><td>X25519MLKEM768</td></tr>
+<tr><td>VLESS + XHTTP + REALITY + VLESS Encryption</td><td>X25519</td><td>X25519MLKEM768</td></tr></tbody></table>
+<p>我们用 Xray 26.11.9 模拟两种指纹，连接本地 TLS 1.3 目标和模拟的 Xboard 接口。<a href="./client.html#fingerprint-tests">八种客户端设置的对照测试</a>另用 Xray 26.3.27 完成。另见 <a href="./client.html#shadowrocket">Shadowrocket 真机结果</a>。</p>
+<details><summary>测试条件</summary><p>表中每行单独运行一套 XrayQ。同一用户分别用 <code>hellosafari_16_0</code> 和 <code>hellosafari_26_3</code> 同时连接同一端口。每组跑四轮，每次核对 160,000 字节的数据和对应的握手日志。</p></details>
+<h3>在同一台服务器上测试新节点</h3>
+<p>下面的步骤会在另一个端口启动独立服务。只用自己的设备测试，可以手动导入节点，跳过插件和订阅设置。想让指定账号在订阅里看到新节点，再装 RealityPilot。</p>
+<div class="downloads"><a href="./generator.html">生成测试配置 →</a><a href="./RealityPilot.zip" download>RealityPilot.zip ↓</a><a href="./RealityPilot.zip.sha256" download>SHA-256 ↓</a></div>
+<div class="note">先备份原配置，记下端口和版本。测试期间请保留原服务、镜像和标签。不要运行普通安装脚本或 <code>xrayq update</code>。两套服务会共用内存和带宽，资源紧张时最好分两台机器。</div>
+<h3 id="security">选择测试协议</h3>
+<p>默认用 VLESS + TCP + REALITY + Vision 测试。另测 XHTTP 时，清空 <code>flow</code>。</p>
+<p><a href="https://github.com/XTLS/REALITY/tree/9234c772ba8f">本版 REALITY</a> 支持两种握手。<code>X25519MLKEM768</code> 同时用到 X25519 和 ML-KEM-768。即使客户端支持两种方式，最终也可能选中 X25519。要确认结果，请看<a href="#proof">这次连接的握手日志</a>。</p>
+<p>第一次测试保留 <code>encryption=none</code> 和 <code>security=reality</code>。能正常收发数据后，再单独试 VLESS Encryption。<code>RequireREALITY</code> 只检查面板是否启用了 REALITY，不能指定密钥交换方式。</p>
+<h3 id="panel-pilot">1　准备测试账号和面板</h3>
+<ol><li>在 Xboard 的 Node Management 里准备一个测试账号和独立的权限组。需要对比旧节点时，确认测试账号也能访问它。原用户的套餐不动。</li>
+<li>需要用插件时，先确认旧节点没用过 <code>xrayq-pilot</code> 标签。下载后核对 SHA-256 和<a href="https://github.com/{{OWNER}}/XrayQ/tree/main/integrations/xboard/RealityPilot">源码</a>，在测试面板上传并启用插件。也可以把解压后的 <code>RealityPilot</code> 放进 Xboard 的 <code>plugins/</code>，再安装启用。三个 ID 列表先留空。按面板部署方式重启相关常驻进程，确认订阅接口已加载插件。</li>
+<li>新建一个隐藏节点，只授权给测试组。下面的参数都填在新节点上。</li></ol>
+<table><thead><tr><th>面板字段</th><th>第一轮设置与核对</th></tr></thead><tbody>
+<tr><td>协议和传输</td><td>选 VLESS、TCP / RAW、REALITY（<code>tls=2</code>）。<code>flow</code> 填 <code>xtls-rprx-vision</code>。确保中间的代理没有提前结束 TLS 握手。</td></tr>
+<tr><td>端口和标签</td><td>起个好认的新名字。示例用空闲端口 24443，客户端直连时也填 24443。使用插件时，只给新节点加 <code>xrayq-pilot</code> 标签，注意大小写。</td></tr>
+<tr><td>目标、SNI 和密钥</td><td>选择经过验证、能协商混合组的 TLS 目标。填目标主机、端口及匹配的 SNI。生成全新的 REALITY 密钥对和非空 Short ID，后者为 2 至 16 个十六进制字符，长度为偶数。</td></tr>
+<tr><td>其他选项</td><td>先关掉 VLESS Encryption。另测 XHTTP 时，<code>flow</code> 和 <code>extra</code> 留空，<code>mode</code> 先选 <code>packet-up</code>，核对路径和 Host。</td></tr>
+</tbody></table>
+<div class="note"><strong>隐藏订阅条目后，已经导入的节点仍可能连得上。</strong> 谁能使用节点由 Xboard 用户组和节点 API 决定。要收回访问权，还要在面板撤销授权。</div>
+<h3 id="install">2　在新端口安装独立服务</h3>
+<p>需要 Linux 和 systemd 249 或更高版本，支持 x86_64、ARM64、s390x。先装好 curl、unzip、ss。脚本只用于首次安装。它会先检查端口和目录，再下载最新正式版并核对 SHA-256。测试服务独立使用 <code>/var/lib/xrayq-pilot</code> 保存状态。它不会启动服务、设置开机自启或改防火墙。</p>
+<pre data-lang="VPS · 首次安装"><code>curl --proto '=https' --proto-redir '=https' -fsSL "https://raw.githubusercontent.com/{{OWNER}}/XrayQ-scripts/main/install-pilot.sh" -o install-pilot.sh &amp;&amp;
+sudo bash install-pilot.sh --owner "{{OWNER}}" 24443</code></pre>
+<p>在<a href="./generator.html">配置生成器</a>里填面板地址、新节点 ID 和测试端口。解压后通过安全连接把文件传到服务器的临时目录，进入该目录再执行下面的命令。打开编辑器时，把 <code>ApiKey</code> 里的 <code>CHANGE_ME</code> 换成服务器通信密钥。</p>
+<pre data-lang="VPS · 仅在试点首次配置时执行"><code>sudo install -o root -g xrayq-pilot -m 640 config.yml route.json custom_outbound.json dns.json /etc/xrayq-pilot/
+sudoedit /etc/xrayq-pilot/config.yml
+sudo -u xrayq-pilot /opt/xrayq-pilot/xrayq check -c /etc/xrayq-pilot/config.yml</code></pre>
+<p>确认 <code>RequireREALITY: true</code>、<code>EnableREALITY: false</code> 和 <code>DisableLocalREALITYConfig: true</code>。节点会在启动时检查面板实际发来的配置。云安全组和本机防火墙都只向测试设备开放新端口，保留旧端口的规则。</p>
+<pre data-lang="VPS · 只启动试点"><code>sudo systemctl start xrayq-pilot
+sudo systemctl status xrayq-pilot --no-pager
+sudo journalctl -u xrayq-pilot -n 80 --no-pager</code></pre>
+<p>核对监听端口和用户数。首次启动报 <code>RequireREALITY</code> 错误，先停止测试服务，检查节点 ID、协议和 <code>tls=2</code>，保留这项检查。运行中遇到同样的错误，节点会保留原来的监听。修正后再核对用户变动和计费。</p>
+<h3 id="plugin">3　用订阅副本测试插件（可选）</h3>
+<p>下面用节点 108 和用户 42 举例。ID 只填正整数，多个用英文逗号隔开。格式错了，整个列表都会按空列表处理。确认用户已有节点权限、新节点已加标签，再只向测试组显示它。</p>
+<table><thead><tr><th>插件设置</th><th>示例</th><th>影响</th></tr></thead><tbody>
+<tr><td>node_ids</td><td>108</td><td>只填新的节点 ID。带试点标签但未列入的节点也会被过滤。</td></tr>
+<tr><td>preview_user_ids</td><td>42</td><td>允许用户 ID 42 单独预览。普通订阅不追加。</td></tr>
+<tr><td>append_user_ids</td><td>留空</td><td>真机通过后才填。允许指定 UID 的原 Shadowrocket 订阅在末尾追加。</td></tr>
+<tr><td>fingerprint</td><td>chrome</td><td>只改新条目。选 <code>auto</code> 让客户端自己决定。选 <code>panel</code> 跟随面板，关闭 uTLS 就省略 fp。也可指定 chrome、firefox、safari、ios 或 edge。<a href="./client.html#utls">看各选项的区别</a>。</td></tr>
+</tbody></table>
+<p>复制测试账号的订阅链接，保留原来的凭据，添加下面两个参数。已有同名参数就替换。把新链接另存为一份订阅。</p>
+<pre data-lang="查询参数"><code>flag=shadowrocket&amp;xr_trial=1</code></pre>
+<p>预览只返回测试节点。出现 403 时，检查权限、节点和链接格式。422 表示没有符合条件的配置可以导出。带自定义 <code>types</code> 或 <code>filter</code> 的请求不会追加条目。</p>
+<p>关闭订阅缓存，避免不同账号收到同一份结果。不要把订阅地址、私钥或 UUID 发到公开工单或在线解码网站。</p>
+<details><summary>支持的 XHTTP 与加密字段</summary><p>导出 type、path、host、mode，附加允许列表内的非敏感 extra 对象。请求头中禁止夹带秘密。未知扩展或敏感字段可能导致跳过该节点。只向客户端导出配对的 <code>mlkem768x25519plus</code> 加密参数，绝不发送服务端 decryption 或 REALITY 私钥。无法判断客户端是否忽略这些字段，需检查导入后的实际配置。<a href="https://github.com/{{OWNER}}/XrayQ/blob/main/integrations/xboard/RealityPilot/Subscription.php">查看字段列表</a>。</p></details>
+<h3 id="proof">4　确认握手结果和流量</h3>
+<ol><li>对照普通账号刷新前后的订阅。核对旧条目顺序、参数和手动指纹。用原来的 Safari 16 节点重新连接并传数据。</li>
+<li>测试机单独选择新条目。逐项核对 <code>security=reality</code>、SNI、公钥、Short ID、flow、传输与指纹。重启客户端、刷新订阅、切换网络后分别验证。查看 Xboard 的流量与在线 IP 是否记到正确节点。</li>
+<li>用自己的 Xray 测试客户端临时打开 REALITY 的 <code>show</code>，找下面这行日志。这行日志中的 <code>true</code> 表示本次连接使用了混合密钥交换。测完关掉调试，清理敏感日志。</li></ol><p>Shadowrocket 不显示协商结果时，在受控测试环境核对同一连接的 TLS 1.3 <code>ServerHello</code>。选中 4588 表示 X25519MLKEM768，29 表示 X25519。只看到客户端的 <code>key_share</code> 还无法确认结果。</p>
+<pre data-lang="Xray 客户端 · 成功标记"><code>is using X25519MLKEM768 for TLS' communication: true</code></pre>
+<h3 id="rollout">5　逐个账号开放新节点</h3>
+<p>测试通过后，用 <code>sudo systemctl enable xrayq-pilot</code> 开启自动启动。把一个测试用户的 ID 加入 <code>append_user_ids</code>，刷新原 Shadowrocket 订阅。检查末尾是否多了带“REALITY 试用”后缀的新条目，原条目是否保持不变。</p><p>同一账号的其他设备也可能收到这个条目。是否自动切换、能否保留手动指纹，取决于客户端。</p>
+<p>旧用户可以继续用 Safari 16。设备升级后，先在新条目上试，再决定是否切换。手动录入的节点不会随订阅更新。</p>
+<details open><summary>撤回新入口</summary><ol><li>先清空追加和预览名单，隐藏新节点，撤销新节点的权限并让测试设备刷新、选回旧节点。要停用插件，必须先确认带试点标签的节点已隐藏，否则 Xboard 原生模板可能直接发出它们。</li><li>停止独立服务，撤销仅为试点创建的放行规则。检查旧连接、原订阅和上报。不要删除旧节点或重置旧密钥。</li></ol>
+<pre data-lang="VPS · 只停止试点"><code>sudo systemctl disable --now xrayq-pilot</code></pre></details>
+<p class="sources">插件按 <a href="https://github.com/cedar2025/Xboard/tree/d826a3b32f73bde24acce2a3ab033c6538ce121d">Xboard d826a3b</a> 测试。更新面板或其他订阅插件前，先用测试账号核对权限、插件执行顺序和订阅内容。</p>

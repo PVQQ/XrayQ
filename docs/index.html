@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102941">
+<title>XrayQ · Xboard 独立节点手册</title>
+<meta name="description" content="从安装独立节点到配置 VLESS、XHTTP、REALITY、域名分流与规则库回滚。附 XrayQ 完整中文配置模板。">
+<link rel="stylesheet" href="./guide.css">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<script src="./search.js" defer></script>
+<script src="./guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">跳到正文</a>
+<header><div class="bar">
+<a class="brand" href="./" aria-label="XrayQ 首页"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#102941"/><path d="M9 10h6l16 20h-6Z" fill="white"/><path d="M9 30h6l5-6-3-4ZM21 16l3 4 8-10h-6Z" fill="#60e3cd"/></svg>XrayQ</a>
+<span class="edition">节点手册</span><nav><a href="https://github.com/{{OWNER}}/XrayQ/releases/latest">版本下载 ↗</a><a href="https://github.com/{{OWNER}}/XrayQ-scripts">安装脚本 ↗</a><a href="https://github.com/{{OWNER}}/XrayQ">GitHub ↗</a></nav>
+</div></header>
+<div class="layout" id="top">
+<aside>
+<label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><input id="find" type="search" placeholder="搜索章节或配置项" autocomplete="off" aria-label="搜索章节或配置项"><kbd>/</kbd></label>
+<nav aria-label="章节" id="contents">
+{{NAV}}
+</nav><div id="results" role="status" hidden></div>
+</aside>
+<main id="content">
+<div class="hero">
+<svg class="wire" viewBox="0 0 360 310" fill="none" aria-hidden="true">
+<defs><pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#a9d4f0" opacity=".32"/></pattern></defs>
+<path fill="url(#dots)" d="M0 0H360V310H0Z"/>
+<g stroke="#8bccc7" stroke-width="1.6"><path d="M380 43H260Q247 43 236 54L156 134Q143 147 143 160V344"/><path d="M370 65H276Q259 65 247 77L176 148Q165 159 165 175V337"/><path d="M380 87H293Q273 87 260 100L199 161Q187 173 187 188V332"/><path d="M380 242H289Q276 242 263 229L181 147Q169 135 169 120V-8" stroke="#609cd5"/><path d="M390 220H312Q296 220 282 206L202 126Q191 115 191 99V-8" stroke="#609cd5"/></g>
+<g fill="#6bead2" stroke="#123851" stroke-width="4"><circle cx="143" cy="219" r="7"/><circle cx="165" cy="246" r="7"/><circle cx="187" cy="273" r="7"/><circle cx="191" cy="69" r="7"/><circle cx="289" cy="65" r="7"/><circle cx="282" cy="206" r="7"/></g></svg>
+<div class="eyebrow">XRAYQ &nbsp; / &nbsp; XBOARD</div>
+<h1>Xboard 独立节点手册</h1>
+<p>XrayQ 基于 XrayR。每台 VPS 直接向 Xboard 同步用户、上报流量，无需安装服务器管理探针。</p>
+<div class="links"><a href="./start.html#fresh">全新安装 →</a><a href="./start.html#migrate">从 XrayR 迁移</a></div>
+</div>
+<section id="start">
+<h2>安装与迁移</h2>
+<p>安装脚本支持使用 systemd 的 Linux 服务器，架构可选 x86_64、ARM64 和 s390x。</p>
+<nav class="jump" aria-label="安装方式"><a href="#fresh">全新安装</a><a href="#migrate">从 XrayR 迁移</a><a href="./ops.html">升级 XrayQ</a><a href="#docker">Docker Compose</a></nav>
+<h3 id="fresh">全新安装</h3>
+<p>仅在新机器上运行。已有 XrayR 要导入配置时，请<a href="#migrate">直接从旧目录导入</a>。全新安装会占用导入所需的目录。</p>
+<pre data-lang="BASH"><code>curl --proto '=https' --proto-redir '=https' -fsSL "https://raw.githubusercontent.com/{{OWNER}}/XrayQ-scripts/main/install.sh" -o install.sh &amp;&amp;
+sudo bash install.sh --owner "{{OWNER}}"</code></pre>
+<p>脚本设置开机自启。首次启动前，按<a href="./panel.html">连接 Xboard</a> 填写面板地址、通信密钥、节点编号和协议，再运行 <code>sudo xrayq check &amp;&amp; sudo xrayq start</code>。</p>
+<p>程序和校验文件来自 <a href="https://github.com/{{OWNER}}/XrayQ/releases">XrayQ</a>，安装脚本、管理菜单和服务文件来自 <a href="https://github.com/{{OWNER}}/XrayQ-scripts">XrayQ-scripts</a>。脚本默认选择最新正式版并校验 SHA-256。</p>
+<h3 id="migrate">从 XrayR 迁移</h3>
+<p>一条命令完成导入、检查和切换。下面假设原配置在 <code>/etc/XrayR/</code>，服务名为 <code>XrayR</code>。源目录必须包含 <code>config.yml</code>，只允许普通文件和目录。</p>
+<pre data-lang="BASH"><code>curl --proto '=https' --proto-redir '=https' -fsSL "https://raw.githubusercontent.com/{{OWNER}}/XrayQ-scripts/main/install.sh" -o install.sh &amp;&amp;
+sudo bash install.sh --owner "{{OWNER}}" --import-config /etc/XrayR</code></pre>
+<ol><li>复制配置到 <code>/etc/XrayQ/</code>，调整主配置里指向旧目录的常规 <code>File</code> 和 <code>Path</code> 路径，写入 XrayQ 新增的设定。<code>PanelType</code> 和 <code>NodeID</code> 保持不变。</li><li>检查配置、路由和证书。没有通过时列出要改的地方，XrayR 不受影响。</li><li>停止 XrayR，启动 XrayQ，等所有节点就绪。这时现有连接会断开一次。</li><li>开启 XrayQ 自启，关闭 XrayR 自启，注释 root crontab 里提到 XrayR 的行，设置<a href="./geo.html#schedule">规则库更新计划</a>。</li></ol>
+<p>切换中任何一步失败，脚本都会恢复 XrayR。改好后重新运行同一条命令。完成后用客户端访问网页，再到面板核对流量和在线 IP。</p>
+<p>节点启用了本地 REALITY 覆盖时，迁移会先停下，请核对密钥和 Short ID。想分两步做，把 <code>--import-config</code> 换成 <code>--import-only</code>，再运行 <code>sudo xrayq migrate</code>。</p>
+<h4>核对面板接口和节点编号</h4>
+<p>可以先沿用 UniProxy V1。要改用 V2，编辑 <code>/etc/XrayQ/config.yml</code>，逐个节点设为 <code>PanelType: Xboard</code>，并核对协议和服务端口。</p>
+<p>例如，旧面板里 VLESS 和 Shadowsocks 都用编号 1。V1 会同时发送协议，V2 使用服务器通信密钥时只传节点编号。部分面板版本优先查 <code>code</code>，其次查 <code>id</code>。两个请求可能拿到同一条配置。解决编号冲突后，也要核对回退时旧服务该用的编号。</p>
+<p>换用 V2 前，确认反向代理允许访问 <code>/api/v2/server/</code> 下的 GET 请求（config、user、alivelist）和 POST 请求（push、alive）。本地检查不访问面板。</p>
+<p>请另外检查其他用户的 crontab 和 <code>/etc/cron.d</code>，避免旧任务重新启动 XrayR。<a href="https://github.com/{{OWNER}}/XrayQ-scripts#from-xrayr">查看注意事项和回退命令</a>。</p>
+<h3 id="docker">Docker Compose</h3><p>镜像支持 amd64 和 arm64，使用宿主机的网络。用<a href="https://github.com/{{OWNER}}/XrayQ-scripts/blob/main/docker-compose.yml">这份 Compose 文件</a>时，编辑同目录下的 <code>config/config.yml</code>，保留配套的 JSON 文件。容器内没有 systemd 管理菜单。</p>
+<pre data-lang="BASH"><code>git clone "https://github.com/{{OWNER}}/XrayQ-scripts.git" &amp;&amp;
+cd XrayQ-scripts &amp;&amp;
+export XRAYQ_IMAGE="ghcr.io/{{OWNER_LOWER}}/xrayq:latest"
+vi config/config.yml
+docker compose pull
+docker compose run --rm xrayq check
+docker compose up -d
+docker compose logs --tail=80 xrayq</code></pre>
+<p>镜像内置的规则库放在 <code>/usr/local/share/xray/</code>，挂载目录中的同名文件优先。保留 <code>xrayq-state</code> 卷中的离线授权和待报流量。更新镜像后要重新创建容器。不要将含令牌的配置提交到 Git。</p>
+</section>
+<section id="panel">
+<h2>连接 Xboard</h2>
+<ol><li>在 Xboard 的「节点管理」（Node Management）里找到或新建节点，记下编号、协议和服务端口。独立部署时，「服务器管理」可以留空。迁移旧节点请先<a href="./start.html#migrate">检查编号冲突</a>。</li>
+<li>编辑 <code>/etc/XrayQ/config.yml</code> 中对应的 <code>Nodes</code> 条目。同机部署多个节点时，复制完整条目，为每个节点分配不同的监听地址或端口。</li></ol>
+<pre data-lang="YAML · 节选"><code>Nodes:
+  - PanelType: Xboard
+    ApiConfig:
+      ApiHost: "https://panel.example.com"
+      ApiKey: "CHANGE_ME"
+      NodeID: 1
+      NodeType: Vless</code></pre>
+<p><code>ApiHost</code> 填面板的 HTTPS 根地址，末尾不用加 API 路径。<code>ApiKey</code> 填服务器通信密钥。订阅令牌、机器令牌和 UUID 都不能用。反向代理的日志里也别记录带密钥的查询参数。</p>
+<table><thead><tr><th>PanelType</th><th>接口</th><th>场景</th></tr></thead><tbody>
+<tr><td>Xboard</td><td>/api/v2/server/</td><td>新装独立节点</td></tr>
+<tr><td>NewV2board / V2board</td><td>/api/v1/server/UniProxy/</td><td>旧接口，同时传节点类型</td></tr></tbody></table>
+<h3 id="token-file">用文件保存通信密钥</h3>
+<p>Xboard 和 UniProxy 可以从容器挂载的只读文件读取令牌。在对应节点的 <code>ApiConfig</code> 中删除 <code>ApiKey</code>，改用下面这一行。容器中填写容器内的绝对路径。</p>
+<pre data-lang="YAML · ApiConfig"><code>ApiKeyFile: /run/secrets/xboard_token</code></pre>
+<p>文件只放令牌本身，不要加引号、空格或变量名。可保留一个 LF 或 CRLF 换行符，文件最多 4096 字节。限制读取权限，确保服务账号能读。面板需要 HTTPS。本机回环 IP 也可用 HTTP。换令牌后先运行 <code>sudo xrayq check</code>，通过后重启。单独替换令牌文件不会触发重载。预检只核对本地文件，不验证面板是否接受令牌。</p>
+<p>在面板选好<a href="./protocol.html">协议和传输方式</a>，配好 <a href="./tls.html">TLS 或 REALITY</a>，再放行节点端口。第一次启动用下面几条命令。</p>
+<pre data-lang="BASH"><code>sudo xrayq check &amp;&amp; sudo xrayq start
+sudo xrayq status
+sudo xrayq log</code></pre>
+<p>按 Ctrl+C 退出日志查看。给测试账号分配节点，刷新订阅后连接并打开一个网站。等一个<a href="./sync.html">上报周期</a>，再到面板核对流量和在线 IP。日志级别设为 <code>none</code> 时，不能靠内核日志判断连接是否成功。</p>
+</section>
+<section id="protocol">
+<h2>协议和传输方式</h2>
+<p><code>NodeType</code> 填协议名。比如 VLESS 节点无论选 TCP 还是 XHTTP，都填 <code>Vless</code>。在面板设置传输方式、TLS 和 flow。</p>
+<table><thead><tr><th>用途</th><th>面板组合</th><th>注意事项</th></tr></thead><tbody>
+<tr><td>沿用旧订阅</td><td>原有 REALITY 配置</td><td>保留原指纹。另建副本做<a href="./client.html#shadowrocket">新旧指纹对照</a>。</td></tr>
+<tr><td>用 TCP 直连</td><td>VLESS + TCP + REALITY</td><td>双方都支持 Vision 时，<code>flow</code> 可填 <code>xtls-rprx-vision</code>。</td></tr>
+<tr><td>用 XHTTP</td><td>VLESS + XHTTP + REALITY</td><td><code>flow</code> 留空。两端的路径和模式要一致。</td></tr>
+<tr><td>已有 Trojan 客户端</td><td>Trojan + TCP + TLS</td><td>需要有效的 TLS 证书。</td></tr>
+<tr><td>保留其他旧节点</td><td>Shadowsocks 或 VMess</td><td>核对加密方式。VMess 的节点类型写 <code>Vmess</code>。</td></tr>
+</tbody></table>
+<h3>新增一个 XHTTP 节点</h3>
+<p>在 Xboard 新建 VLESS 节点，选 XHTTP 和 REALITY，填入空闲端口、目标地址、SNI、密钥对和 Short ID。下例是面板返回的部分字段，仅供排查接口时对照，不要写入 <code>config.yml</code>。</p>
+<pre data-lang="JSON · 面板字段"><code>{
+  "protocol": "vless",
+  "network": "xhttp",
+  "flow": "",
+  "tls": 2,
+  "networkSettings": {
+    "host": "node.example.com",
+    "path": "/transport",
+    "mode": "packet-up"
+  }
+}</code></pre>
+<p><code>host</code> 是请求的主机名，<code>path</code> 是路径，<code>mode</code> 是传输模式。客户端要和面板一致。先把 <code>extra</code> 留空，连通后再按需填写。XrayQ 能读取 JSON 对象和 JSON 字符串两种写法。</p>
+<p>使用 REALITY 时，TLS 握手要一直到达节点。中间的反向代理若提前结束 TLS 连接，握手就会失败。</p>
+<p>XrayQ 目前不能从 Xboard 同步 Hysteria 2 或 TUIC 节点。要手动配置 <a href="./inbound.html#in-hysteria">Hysteria 2 本机入口</a>，用户和密码也要自己维护。</p>
+</section>
+<section id="tls">
+<h2>证书与 REALITY</h2>
+<h3>普通 TLS 直连</h3>
+<p>有现成的证书时，在 <code>ControllerConfig</code> 下找到 <code>CertConfig</code>。换成自己的域名、完整证书链和配套私钥。客户端的 SNI 要与证书匹配。更新证书后重启服务并检查日志。</p>
+<pre data-lang="YAML · ControllerConfig 下"><code>CertConfig:
+  CertMode: file
+  CertDomain: node.example.com
+  CertFile: /etc/XrayQ/cert/node.example.com.crt
+  KeyFile: /etc/XrayQ/cert/node.example.com.key
+  RejectUnknownSni: false</code></pre>
+<h3 id="cert-expiry">检查文件证书有效期</h3>
+<p>默认提前 7 天提醒。第二条命令把提醒时间改为 14 天，并输出 JSON。</p>
+<pre data-lang="BASH"><code>sudo xrayq check certs
+sudo xrayq check certs --within 336h --json</code></pre>
+<p><code>Nodes[0]</code> 对应配置中的第一个节点，JSON 里是 <code>node_index</code>。时间按 UTC 显示。<code>ok</code> 表示有效期超过预警窗口，<code>expiring</code> 表示即将到期。用 <code>--within 0</code> 可以只查当前是否有效。</p>
+<p>出现 <code>expired</code>（已到期）、<code>not_yet_valid</code>（尚未生效）、<code>unreadable</code>（无法读取）、<code>invalid</code>（格式或日期无效）或 <code>expiring</code> 时，命令返回非零退出码。没有文件证书时也返回非零，JSON 输出为 <code>[]</code>。</p>
+<p>仅检查 <code>CertMode: file</code> 的 <code>CertFile</code> 中第一张证书。跳过自动签发和 <code>none</code> 模式，不访问面板、不续期。检查结果无法确认域名、信任链或线上实际使用的证书。核对私钥是否匹配仍需运行 <code>sudo xrayq check</code>。</p>
+<p>想让节点自动申请证书，可以选一种 ACME 验证方式。</p>
+<ul><li><code>http</code> 用 80 端口，<code>tls</code> 用 443 端口。填好域名和邮箱，确认验证时能从外网连到对应端口。</li><li><code>dns</code> 还要填 <code>Provider</code> 和 <code>DNSEnv</code>。只给 DNS 凭据必要的权限，保存在服务器上。</li></ul>
+<p>如果前面的反向代理已经处理普通 TLS，可以选 <code>none</code>。只允许反向代理访问后面的明文端口。</p>
+<h3>由 Xboard 下发 REALITY 参数</h3>
+<p>面板选择 REALITY（<code>tls=2</code>），填好目标地址、端口、SNI、密钥对和 Short ID。服务端保存私钥，客户端用对应的公钥。Short ID 按字符串保存，开头的零也要保留。</p>
+<p>面板管理密钥时，保留这两个默认值。<code>EnableREALITY</code> 只控制本机覆盖。</p>
+<pre data-lang="YAML · ControllerConfig 下"><code>EnableREALITY: false
+DisableLocalREALITYConfig: true
+CertConfig:
+  CertMode: none</code></pre>
+<h3 id="reality-fallback">REALITY 回落占用多少带宽？</h3>
+<p>未通过 REALITY 认证的连接可能会被转发到目标站。使用下面的配置时，每条回落连接上传、下载各限 100 Kbps。通过认证的代理流量不受这项限制，客户端无需刷新订阅。</p>
+<pre data-lang="YAML · ControllerConfig 下"><code>RealityFallbackSpeedLimit: 100</code></pre>
+<ul>
+<li>全新安装和 Compose 示例写入 <code>100</code>。手写配置时，省略这个字段或填 <code>0</code> 都不限速。回落仍然可用。</li>
+<li>从 XrayR 导入时，脚本给缺少此项的节点补 <code>100</code>，保留已有值和<a href="./sniff.html#switches">嗅探设置</a>。迁移时会问每个节点的嗅探方式，包括原来关闭的和已经写好 <code>Sniffing</code> 段的，直接回车保持 XrayR 里的效果。其他新增设定按原本的实际效果写出来，方便修改。日常更新不会改写配置，要给旧配置补齐新增设定，运行 <code>sudo xrayq fill_config</code>。</li>
+</ul>
+<p>速度填非负整数，单位为 Kbps。100 Kbps 相当于每秒 12,500 字节。上传和下载分别计速，<code>afterBytes</code> 为 0，每个方向开始时允许约一秒的突发量。多条连接的带宽会叠加，10 条持续下载的连接合计约 1 Mbps。</p>
+<p>面板下发和本机覆盖的 REALITY 节点都适用。自定义入站 JSON 沿用自己的设置。<code>EnableFallback</code> 只控制 VLESS 或 Trojan 的协议回落，保持原值即可。<a href="https://github.com/XTLS/REALITY/blob/9234c772ba8f/README.md#L62-L73">上游提示</a>回落限速可能产生可识别的特征。</p>
+<details><summary>怎样拒绝面板误发的非 REALITY 节点？</summary><p>先确认节点写的是 <code>NodeType: Vless</code>，面板返回 <code>tls=2</code>，再设 <code>RequireREALITY: true</code>。这样面板误发普通节点时，服务会拒绝加载。旧式 <code>V2ray</code> 加 <code>EnableVless</code> 的写法过不了这项检查。</p></details>
+<details><summary>什么时候用本机的 REALITY 参数？</summary><p>确定要自己维护密钥和目标，并且没启用 <code>RequireREALITY</code> 时，才把 <code>EnableREALITY</code> 设为 <code>true</code>，把 <code>DisableLocalREALITYConfig</code> 设为 <code>false</code>。填好 <code>REALITYConfigs</code>，同步修改订阅里的 SNI、公钥和 Short ID。</p></details>
+<h3>混合密钥交换与 VLESS Encryption</h3>
+<p><code>X25519MLKEM768</code> 是 TLS 握手时双方协商的密钥交换方式。uTLS 影响客户端发出的握手特征。只看指纹名称，无法确定这次连接选了哪一种。</p>
+<p>VLESS Encryption 可以单独开启。服务端的 <code>decryption</code> 要和客户端的 <code>encryption</code> 配对，且不能同时使用 VLESS 回落。</p>
+</section>
+<section id="client">
+<h2>客户端与指纹</h2>
+<p><a href="#utls">Xboard 的 uTLS</a> · <a href="#fingerprint-tests">指纹测试</a> · <a href="#shadowrocket">Shadowrocket</a> · <a href="#routers">PassWall</a> · <a href="#asus">华硕路由器</a></p>
+<p>改 Xboard 的 uTLS 会改变下次生成的订阅。没刷新订阅的设备仍用原来的节点参数。只换服务端程序，地址、端口和认证参数都没动时，可先用原订阅验证。</p>
+<h3>订阅里的 fp</h3>
+<p><a href="https://github.com/cedar2025/Xboard/blob/d826a3b32f73bde24acce2a3ab033c6538ce121d/app/Protocols/Shadowrocket.php">Xboard 的 Shadowrocket 模板</a>会把面板选择的指纹写进 <code>fp</code>。关掉 uTLS 后，链接里没有这个参数，客户端可以用自己的默认设置。即使写了 <code>fp=safari</code>，具体模拟哪个版本的 Safari 也取决于客户端。</p>
+<p>订阅里的 <code>fp</code>、手机界面显示的值和服务端实际收到的握手可能不同。确认密钥交换组要看 TLS 1.3 的 <code>ServerHello</code>。</p>
+<h3 id="utls">如何选择 uTLS 指纹</h3>
+<p>想保留客户端自己的选择，就关闭 uTLS。想给 Shadowrocket 统一下发一个预设，可以从 Chrome 开始。先用测试账号刷新订阅，再到同一节点重连。手机上使用哪款浏览器不影响这项设置。</p>
+<table><thead><tr><th>面板选项</th><th>什么时候选</th></tr></thead><tbody>
+<tr><td>关闭</td><td>保留客户端原有设置。Shadowrocket 订阅不指定指纹，客户端仍可自行选择。</td></tr>
+<tr><td>Chrome</td><td>新节点可以先试它。不同设备都指定 Chrome，排查时更容易对照。</td></tr>
+<tr><td>Firefox</td><td>想换一种指纹做对照时再试。旧内核里的 Firefox 可能和新版不同。</td></tr>
+<tr><td>Safari</td><td>让客户端选内置的 Safari 版本。想保留 Safari 16.0，请在客户端确认具体版本。</td></tr>
+<tr><td>iOS</td><td>只在需要复现这个指纹时选。用 iPhone 不必选 iOS，它和 Safari 是两个选项。</td></tr>
+<tr><td>Edge</td><td>原来用它能连就先保留。想验证混合密钥交换，另试一次 Chrome。</td></tr>
+<tr><td>Random</td><td>迁移时先别选。刷新订阅就可能换指纹，两次连接很难比较。</td></tr>
+</tbody></table>
+<p>这个版本的 <a href="https://github.com/cedar2025/Xboard/blob/d826a3b32f73bde24acce2a3ab033c6538ce121d/app/Utils/Helper.php#L222-L238">Xboard</a> 在生成订阅时会从五种固定指纹和 QQ 中随机选一个。选 Random 后，链接里看到的是具体名称。旧节点如果缺少整段 <code>utls</code> 配置，也要核对实际导出的链接。</p>
+<h3 id="fingerprint-tests">Xray 客户端的同端口测试</h3>
+<p>我们用 Xray 26.3.27 模拟八个客户端。每组都用同一账号，同时连到同一端口，逐一核对握手日志和收到的 160,000 字节数据。</p>
+<table><thead><tr><th>客户端设置</th><th>TCP + Vision</th><th>XHTTP</th><th>本次密钥交换</th></tr></thead><tbody>
+<tr><td>省略指纹</td><td>通过</td><td>通过</td><td>X25519MLKEM768</td></tr>
+<tr><td>Chrome</td><td>通过</td><td>通过</td><td>X25519MLKEM768</td></tr>
+<tr><td>Firefox</td><td>通过</td><td>通过</td><td>X25519MLKEM768</td></tr>
+<tr><td>iOS</td><td>通过</td><td>通过</td><td>X25519</td></tr>
+<tr><td>Edge</td><td>通过</td><td>通过</td><td>X25519</td></tr>
+<tr><td>QQ（Random 可能选到）</td><td>通过</td><td>通过</td><td>X25519</td></tr>
+<tr><td>Safari 16.0</td><td>通过</td><td>通过</td><td>X25519</td></tr>
+<tr><td>Safari 26.3</td><td>通过</td><td>通过</td><td>X25519MLKEM768</td></tr>
+</tbody></table>
+<p>两组都用 VLESS + REALITY。TCP 开启 Vision，XHTTP 的 <code>flow</code> 留空。这个版本的 Xray 省略指纹时默认用 Chrome，<code>safari</code> 对应 Safari 26.3。测试目标支持上表两种密钥交换方式。</p>
+
+<h3 id="shadowrocket">Shadowrocket 真机测试</h3>
+<p>节点的 <code>TLS → Fingerprint</code> 显示节点设置。全局指纹在 <code>Settings → Tunnel → TCP → TLS → Fingerprint</code>。测试中，订阅没带 <code>fp</code> 时，节点一直显示 Safari26_3，实际握手却会随全局设置变化。</p>
+<p>我们在同一个 XrayQ 节点上，用 VLESS + TCP + REALITY + Vision 记录了两组握手。计数只包括能对上客户端和服务端响应的样本。</p>
+<table><thead><tr><th>Xboard uTLS</th><th>全局指纹</th><th>服务端选中的组</th></tr></thead><tbody>
+<tr><td>关闭</td><td>Safari26_3</td><td>21 次均为 X25519MLKEM768</td></tr>
+<tr><td>Chrome</td><td>Safari16_0</td><td>182 次均为 X25519MLKEM768</td></tr>
+</tbody></table>
+<p>在这台手机上，订阅指定 Chrome 后，即使全局选 Safari16_0，发出的仍是 Chrome 样本对应的握手。其他客户端版本和 REALITY 目标可能得到不同结果。<a href="https://github.com/{{OWNER}}/XrayQ/blob/main/integrations/xboard/vision/README.md">查看六组对照和复测方法</a>。</p>
+<h4>换指纹后连不上</h4>
+<ol><li>先在同一台手机、同一网络下测试。保留原节点，复制后只改指纹。每次切换都断开旧连接，再打开同一个网站。</li>
+<li>如果只有新指纹失败，核对客户端版本、两端的系统时间和 REALITY 目标，查看同一时刻的握手日志。保持证书校验开启。仅凭连接失败，还不能认定是混合密钥交换出了问题。</li>
+<li>手填能连，刷新订阅后却不行？对比导入前后的指纹、地址、端口、UUID、flow、SNI、公钥和 Short ID。用 XHTTP 时还要对比路径、模式、<code>extra</code> 和 VLESS <code>encryption</code>。</li></ol>
+<details><summary>用 Shadowrocket 验证迁移</summary>
+<p>先用测试账号保留一份原订阅。另建订阅副本，分别测试不带 <code>fp</code>、<code>fp=safari</code>、<code>fp=chrome</code> 的链接。每种链接都试一次 Safari 16.0 和 Safari 26.3，保留客户端版本和实测结果。</p>
+<p>每次记录导入后、刷新后实际显示的指纹，再确认网页能打开、下载能完成、用量记在正确的节点上。客户端没显示协商结果时，只记录是否连通。<a href="./pilot.html#proof">怎样确认这次握手用了哪种密钥交换方式？</a></p></details>
+<h3 id="routers">在 PassWall 里核对内核版本</h3>
+<p>能否协商 <code>X25519MLKEM768</code> 取决于实际运行的内核。只看 PassWall 的版本号无法判断。</p>
+<ol><li>在 PassWall 或 PassWall 2 里打开当前节点，确认它用 Xray 还是 sing-box。更新另一个内核不会影响这个节点。</li>
+<li>在组件管理里查看内核路径和版本。也可以通过 SSH 运行下方命令。装了多个版本时，以插件实际调用的路径为准。</li>
+<li>保留原节点，复制一份，只把指纹改成 Chrome。让一台设备通过它重新联网，确认网页和下载正常，再核对<a href="./pilot.html#proof">这次连接的握手结果</a>。</li>
+<li>需要升级时，备份配置和旧版安装包，用插件支持的方式更新对应内核。重启插件后核对版本。只有插件不认识新参数时才需要一起更新。测试失败就恢复原节点和原版本。</li></ol>
+<pre><code># 只运行当前节点对应的命令
+xray version
+sing-box version</code></pre>
+<p>如果提示找不到命令，先看组件管理里的完整路径。比如路径是 <code>/usr/bin/xray</code>，就运行 <code>/usr/bin/xray version</code>。</p>
+<p>在我们核对的 <a href="https://github.com/Openwrt-Passwall/openwrt-passwall/blob/311ca339ca3aed036e148b6222e7c6a815bac5a8/luci-app-passwall/luasrc/passwall/util_xray.lua#L196-L203">PassWall</a> 和 <a href="https://github.com/Openwrt-Passwall/openwrt-passwall2/blob/b479773f5cf9ecea2e7d70d24cb016ce57192446/luci-app-passwall2/luasrc/passwall2/util_xray.lua#L205-L212">PassWall 2</a> 里，Xray 的 REALITY 节点没填指纹时会用 <code>chrome</code>。刷新订阅后也检查一下，旧节点可能还存着上次选的值。</p>
+<p><a href="https://github.com/XTLS/Xray-core/releases/tag/v26.3.27">Xray 26.3.27</a> 更新了 Firefox 和 Safari 指纹。上表记录的是这个版本的实测结果。使用 Chrome 的旧版也可能支持混合密钥交换，无需为了对齐版本降级。客户端、服务端和 REALITY 目标都要支持，最终看实际握手。</p>
+<h3 id="asus">华硕路由器上的插件</h3>
+<p>打开软件中心，先记下插件名称和版本，再到插件里找当前节点用的核心和版本。比如 <a href="https://github.com/hq450/fancyss">fancyss</a> 和路由器固件是分开安装的。只看固件文件名，无法判断核心版本。</p>
+<p>请人帮忙时，提供插件名、核心版本、节点类型和指纹即可。截图前遮住地址、订阅链接、二维码、UUID 和密钥。</p>
+</section>
+<section id="config">
+<h2>主配置</h2>
+<p>只用面板节点时，先在 <code>/etc/XrayQ/config.yml</code> 填好面板地址、通信密钥、节点编号和协议。路由或出口有特殊要求时，再改对应的 JSON 文件。</p>
+<p><a href="./reference.html">查配置参数和默认值</a> · <a href="./generator.html">给测试节点生成配置</a></p>
+<div class="downloads"><a download href="./config.yml">config.yml ↓</a><a download href="./route.json">route.json ↓</a><a download href="./custom_outbound.json">custom_outbound.json ↓</a></div>
+<details id="template"><summary>展开中文配置模板</summary><pre data-lang="YAML · config.yml"><code id="yaml">{{YAML}}</code></pre></details>
+<h3>主配置各段的用途</h3>
+<table><thead><tr><th>位置</th><th>修改内容</th></tr></thead><tbody>
+<tr><td>Log</td><td>日志等级、访问日志和错误日志。日常用 warning，排错后及时调回</td></tr>
+<tr><td><a href="./geo.html#schedule">GeoUpdate</a></td><td>同一台服务器上的所有节点共用一份规则库。这里设置下载地址、频率、时间和时区</td></tr>
+<tr><td>ConnectionConfig</td><td>握手超时、空闲超时、单向等待时间、缓冲区。先保留默认值，再观察内存与慢连接</td></tr>
+<tr><td>Nodes[].ApiConfig</td><td>面板地址、通信密钥、节点 ID、类型、超时与限速</td></tr>
+<tr><td>Nodes[].ControllerConfig</td><td>监听、同步、嗅探、证书、回落、自动限速、Redis 设备数</td></tr>
+<tr><td>*ConfigPath</td><td>填下表中文件的完整路径。留空就不会读取对应文件。</td></tr>
+</tbody></table>
+<h3 id="files">配置文件对照表</h3>
+<table><thead><tr><th>要做的事</th><th>配置文件</th><th>在 config.yml 里找</th></tr></thead><tbody>
+<tr><td>加一个本机入口</td><td><a href="./inbound.html">custom_inbound.json</a></td><td>InboundConfigPath</td></tr>
+<tr><td>绑定出口 IP</td><td><a href="./outbound.html">custom_outbound.json</a></td><td>OutboundConfigPath</td></tr>
+<tr><td>指定网站走哪个出口</td><td><a href="./routing.html">route.json</a></td><td>RouteConfigPath</td></tr>
+<tr><td>指定网站用哪台 DNS</td><td><a href="./dns.html">dns.json</a></td><td>DnsConfigPath</td></tr>
+<tr><td>加本地拦截规则</td><td><a href="./rules.html">rulelist</a></td><td>ApiConfig.RuleListPath</td></tr>
+</tbody></table>
+<h3 id="apply">哪些改动需要重启</h3>
+<p>主配置保存后会自动重载。XrayQ 在最后一次保存约 400 毫秒后检查节点、证书和引用的 JSON。</p>
+<ul><li>检查失败时，日志会出现 <code>Reload rejected</code>，原节点继续运行。磁盘上的文件仍有错误，重启前要用 <code>sudo xrayq check</code> 找到并修正。</li>
+<li>只修改 <code>GeoUpdate</code> 字段时不会重建节点。其他配置检查通过后，服务会重建节点，现有连接会断开。面板响应异常、端口冲突或检查后文件又有变化，仍可导致启动失败，此时不会自动回滚。</li></ul>
+<p>只改 JSON 或令牌文件时，备份后修改，再运行 <code>sudo xrayq check &amp;&amp; sudo xrayq restart</code>。修改主配置时，可先检查副本。</p>
+<pre data-lang="BASH"><code>sudo cp -p /etc/XrayQ/config.yml /etc/XrayQ/candidate.yml
+sudoedit /etc/XrayQ/candidate.yml
+sudo xrayq check -c /etc/XrayQ/candidate.yml</code></pre>
+<p>检查通过后，选个方便重启的时间，备份原文件，再换上新配置。检查命令只会读取配置里指定的文件。改了 JSON 却没效果时，先核对上表里的路径。</p>
+<pre data-lang="BASH"><code>sudo cp -p /etc/XrayQ/config.yml /etc/XrayQ/config.yml.bak &amp;&amp;
+sudo mv /etc/XrayQ/candidate.yml /etc/XrayQ/config.yml</code></pre>
+<p>查看服务日志确认是否已重载。如果文件监听不可用，请先确认预检通过，再执行 <code>sudo xrayq restart</code>。</p>
+</section>
+<section id="sync">
+<h2>同步与限速</h2>
+<p><code>PullInterval</code> 决定新用户要等多久才能连上，<code>PushInterval</code> 决定面板多久收到一次流量。两者都按秒填写，填 0 仍会同步。</p>
+<h3>跟随面板的同步周期</h3>
+<p>在 <code>ControllerConfig</code> 下保留这四项。</p>
+<pre data-lang="YAML · ControllerConfig 下"><code>UsePanelInterval: true
+PullInterval: 0
+PushInterval: 0
+UpdatePeriodic: 60</code></pre>
+<p>本机填了正数就以本机为准。例如面板设了 30 秒，本机写了 <code>PullInterval: 60</code>，节点仍每分钟拉取一次。要每两分钟取一次用户、每半分钟报一次流量，分别填 120 和 30。</p>
+<details><summary>同步间隔填 0，节点多久更新一次？</summary><p>开启 <code>UsePanelInterval</code> 后，节点分别读面板的 <code>base_config.pull_interval</code> 和 <code>base_config.push_interval</code>。面板没给有效值，或旧配置没写这个开关时，用 <code>UpdatePeriodic</code>，默认 60 秒。最长间隔是 86400 秒。</p>
+<p>同一节点的两项任务轮流执行。如果同时到期，先上报，再取用户。前一个请求耗时长，后一个就会晚一点。</p></details>
+<h3>限速和设备数</h3>
+<ul><li><code>SpeedLimit</code>（Mbps）和 <code>DeviceLimit</code> 填 0 时按面板设置，填正数时按本机设置。设备数是按来源 IP 估算的。几台手机共用 Wi-Fi，可能只算一台。</li>
+<li><code>DeviceOnlineMinTraffic</code> 只影响在线记录。<code>DisableUploadTraffic</code> 会影响计费，通常保持 <code>false</code>。</li>
+<li>要在持续超速时临时限速，再看<a href="./reference.html#ref-limits">自动限速</a>。独立节点通常用不到 Redis。</li></ul>
+</section>
+<section id="sniff">
+<h2>域名嗅探（Sniffing）</h2>
+<p>客户端只发来 IP 时，XrayQ 可以从连接开始时的报文里识别域名，再按域名选出口。新安装默认识别 HTTP、TLS 和 QUIC，只用域名选出口，仍连接原 IP。如果客户端直接发来域名，关闭嗅探后仍可按域名分流。</p>
+<nav class="jump" aria-label="嗅探小节"><a href="#http">HTTP</a><a href="#tls-name">TLS</a><a href="#quic">QUIC</a><a href="#fakedns">FakeDNS</a><a href="#switches">其他开关</a><a href="#exceptions">单站例外</a></nav>
+<h3 id="http">http · 普通网页</h3>
+<p>几个网站共用一个 IP 时，节点可以看明文请求的 <code>Host</code> 来区分它们。去掉 <code>http</code> 后，就少了这个判断依据。HTTPS 的请求头已经加密，这一项读不到。</p>
+<h3 id="tls-name">tls · 常见的 HTTPS 连接</h3>
+<p>节点可以用 TLS 握手里公开的服务器名（SNI）选出口。关掉这项，原先靠 SNI 分流的网站可能改走默认出口。网站隐藏了真实域名时，这项也可能认不出来。</p><p>它不会解密网页内容，也不会更改客户端连接 REALITY 时用的指纹。</p>
+<h3 id="quic">quic · HTTP/3 等 UDP 连接</h3>
+<p>同一网站用 TCP 能命中规则，换成 HTTP/3 却走了默认出口时，检查列表里有没有 <code>quic</code>。节点会尝试从 QUIC 初始包中识别服务器名。去掉这项不影响 UDP 转发，也不会让浏览器改用 TCP。</p>
+<h3 id="fakedns">fakedns · 把虚拟 IP 还原成域名</h3>
+<p>FakeDNS 给域名分配临时 IP。节点要能查到对应记录，才可以根据这个 IP 找回域名。没有记录时，节点可能会尝试连接一个根本到不了的地址。</p>
+<p>如果只有手机或路由器开了 Fake IP，VPS 通常没有那份映射。让客户端先还原域名再发给节点。普通 DNS 用户可以不选这项。</p>
+<h3 id="protocols">配置嗅探</h3><p>在对应节点的 <code>ControllerConfig</code> 下修改这几项。</p>
+<pre data-lang="YAML · 放在 ControllerConfig 下"><code>DisableSniffing: false
+Sniffing:
+  DestOverride: [http, tls, quic]
+  RouteOnly: true
+  MetadataOnly: false
+  DomainsExcluded: []
+  IPsExcluded: []</code></pre>
+<p>只想用 TLS 识别域名，填 <code>["tls"]</code>。填 <code>[]</code> 时，节点仍会识别协议，但不用嗅探到的域名。列表里的先后顺序不影响<a href="./routing.html">路由策略</a>。</p>
+<h3 id="switches">识别域名后，连接哪个地址</h3>
+<p>假设客户端发来的地址是 <code>192.0.2.10</code>，握手里的域名是 <code>img.example.org</code>。你给这个域名指定了另一个出口。</p>
+<table><thead><tr><th>设置</th><th>这次连接会怎样</th></tr></thead><tbody>
+<tr><td>RouteOnly: true（新安装）</td><td>用域名选出口，再从该出口连接原 IP。即使选了 IPv6 优先，原 IPv4 也不会自动变成 IPv6。</td></tr>
+<tr><td>RouteOnly: false</td><td>出口会收到识别出的域名。重新解析后，可能连到另一台 CDN 服务器，实际延迟取决于出口 DNS 和网络路径。FakeDNS 的虚拟地址即使开启 RouteOnly 也可能被替换。</td></tr>
+<tr><td>MetadataOnly: true</td><td>只查已有映射，不读请求内容。这里读不到握手里的域名，HTTP、TLS 和 QUIC 都一样。</td></tr>
+<tr><td>DisableSniffing: true</td><td>关闭该节点的嗅探，整段 Sniffing 失效。依赖协议识别的 BitTorrent 拦截也可能受影响。</td></tr>
+</tbody></table>
+<h3 id="exceptions">排除指定域名或地址</h3>
+<p>如果只有一个网站选错了出口，可以先给它加个例外。在 <code>Sniffing</code> 下改已有的同名字段，下面两行选一行就好。</p>
+<pre data-lang="YAML · 示例地址，请替换"><code>DomainsExcluded: ["full:img.example.org"]
+IPsExcluded: ["192.0.2.10"]</code></pre>
+<p><code>full:</code> 只匹配这个域名，<code>domain:example.org</code> 会包含子域名。IP 例外匹配原目标地址。共享同一 IP 的其他网站也会受影响。两种例外都只跳过嗅探结果，流量仍按路由规则转发。</p>
+<details><summary>省略这些设置会怎样？</summary>
+<p>整个 <code>Sniffing</code> 都不写时，检查 HTTP、TLS 和 QUIC，并按 <code>RouteOnly: true</code> 处理。写了 <code>Sniffing</code> 但漏掉某一项时，沿用旧规则：<code>DestOverride</code> 按 <code>[http, tls]</code>，<code>RouteOnly</code> 按 <code>false</code>。建议把两项都写明。需要 FakeDNS 时，把 <code>fakedns</code> 加进列表。</p></details>
+</section>
+<section id="routing">
+<h2>路由策略</h2>
+<p>XrayQ 从上往下匹配 <code>rules</code>，命中第一条就停止。添加网站规则时，放在拦截规则之后、最后一条通用规则之前。</p>
+<h3 id="one-site">只让一个网站优先走 IPv6</h3>
+<p>先确认服务器能用 IPv6 上网。在 <code>route.json</code> 的 <code>rules</code> 数组里加上这一项，把 <code>video.example.org</code> 换成你的域名。</p>
+<pre data-lang="JSON · rules 数组中的一项"><code id="route-domain">{
+  "domain": ["domain:video.example.org"],
+  "outboundTag": "IPv6v4_out"
+}</code></pre>
+<p><code>domain:</code> 包括这个网站和所有子域名。只想匹配一个主机名，换成 <code>full:</code>。<code>outboundTag</code> 填<a href="./outbound.html">出口文件</a>里的名字，这里选的是优先查 IPv6 的 <code>IPv6v4_out</code>。</p>
+<p>如果只想让<a href="./inbound.html#in-socks">本机 SOCKS5 入口</a>这样走，在同一条规则里加上 <code>"inboundTag": ["local-test"]</code>。此时入口和域名两个条件都得满足。</p>
+<h3>按一组域名分流</h3>
+<p>把刚才的域名换成 <code>geosite:google</code>，就可以匹配域名库中整个 Google 分类。下面是完整写法，下载的默认模板里没有第三条规则。</p>
+<pre data-lang="JSON · route.json"><code>{
+  "domainStrategy": "AsIs",
+  "rules": [
+    {"ip": ["geoip:private"], "outboundTag": "block"},
+    {"protocol": ["bittorrent"], "outboundTag": "block"},
+    {"domain": ["geosite:google"], "outboundTag": "IPv6v4_out"},
+    {"network": "tcp,udp", "outboundTag": "IPv4_out"}
+  ]
+}</code></pre>
+<p>前两条拒绝私网地址和识别出的 BitTorrent 流量。第三条选择 IPv6 优先的出口，剩下的 TCP 和 UDP 连接都走 <code>IPv4_out</code>。如果把第三条放到最后，它就永远没机会生效。</p>
+<h3>GeoSite、GeoIP 和 DNS 查询</h3>
+<p>GeoSite 匹配域名，使用 <code>AsIs</code> 即可。GeoIP 匹配 IP。<code>IPOnDemand</code> 能把域名解析成 IP，却不能从 IP 找回域名。节点只收到 IP 时，可让客户端发送域名，或开启<a href="./sniff.html">嗅探</a>。</p>
+<table><thead><tr><th>domainStrategy</th><th>用上面的规则会发生什么？</th></tr></thead><tbody>
+<tr><td>AsIs</td><td>选路时不额外查 DNS。直接按域名分流就选它。实际连接网站时仍可解析域名。</td></tr>
+<tr><td>IPOnDemand</td><td>遇到需要 IP 的规则才查 DNS。这里第一条就要检查私网地址，所以可能先查 DNS，再匹配 Google 域名。</td></tr>
+<tr><td>IPIfNonMatch</td><td>第一轮一条都没匹配到，才查 IP 再试。最后一条已接收所有 TCP 和 UDP 连接，通常轮不到第二次。</td></tr>
+</tbody></table>
+<details><summary>选了 IPv6 优先，为什么看到的还是 IPv4？</summary>
+<p>如果客户端发来的是 IPv4，<code>RouteOnly: true</code> 只用识别出的域名选出口，连接的仍是原来的 IPv4。客户端直接发域名时，再检查网站有没有 IPv6 记录。</p></details>
+<details><summary>改了路由规则，为什么还走原来的出口？</summary>
+<ol><li>确认 <code>config.yml</code> 的 <code>RouteConfigPath</code> 指向刚改的文件，默认是 <code>/etc/XrayQ/route.json</code>。</li>
+<li>核对规则顺序和出口名的大小写。保留路由和<a href="./outbound.html#out-freedom">直连出口</a>两处私网检查。</li>
+<li>运行 <code>sudo xrayq check</code>，通过后<a href="./config.html#apply">重启</a>。关闭旧连接再试。</li></ol></details>
+<p><a download href="./route.json">下载默认 route.json</a> · <a href="./dns.html#split">只给特定网站换 DNS</a></p>
+</section>
+<section id="geo">
+<h2>IP 和域名库</h2>
+<p><code>geosite:google</code> 在 <code>geosite.dat</code> 里查域名。<code>geoip:private</code> 在 <code>geoip.dat</code> 里查 IP。提示找不到分类时，先检查拼写。用 Docker 的话，看看挂载目录里的旧文件是否盖住了镜像里的新文件。</p>
+<h3 id="snapshot-check">比对本地文件和发布快照</h3>
+<p>更新程序会保留本机的规则库。下面的命令可以离线核对两份文件是否与构建时的快照相同。</p>
+<pre data-lang="BASH"><code>sudo xrayq check geodata --dir /etc/XrayQ
+sudo xrayq check geodata --dir /etc/XrayQ --json</code></pre>
+<p>省略 <code>--dir</code> 时检查 <code>-c</code> 指定的配置文件所在目录。直接运行二进制且没有指定配置时，检查当前目录。容器内置库在 <code>/usr/local/share/xray</code>，可单独指定该目录检查。命令只读所选目录，不会从另一处补齐文件，也不会下载、重启或改写文件。</p>
+<p>两项都是 <code>match</code> 时退出码为 0。<code>different</code> 表示摘要不同，自定义库或其他版本的库也会有此结果。<code>missing</code> 表示文件缺失，<code>not_regular</code> 表示目录、符号链接等非普通文件，<code>unreadable</code> 表示读取失败。JSON 中的 <code>expected_sha256</code> 来自程序内置清单，<code>sha256</code> 是实际读到的摘要。路由引用的分类是否可用，仍需运行 <code>sudo xrayq check</code>。</p>
+<h3 id="schedule">每周自动更新</h3>
+<p>以下命令适用于用安装脚本部署的 Linux 主服务。独立试点和 Docker Compose 不使用这个 systemd 定时器。</p>
+<p>全新安装或更新主服务后，默认每周日 09:55 UTC 检查 MetaCubeX 的规则库。可以省略整个 <code>GeoUpdate</code> 段。关机期间错过的更新，开机后 systemd 会补跑。</p>
+<p>从 XrayR 迁移时，切换成功后自动按新配置设置计划。只用 <code>--import-only</code> 导入时，运行 <code>sudo xrayq migrate</code> 之后才会设置。</p>
+<pre data-lang="BASH · 查看下次执行时间"><code>sudo xrayq geo_schedule status</code></pre>
+<h3 id="schedule-off">关闭自动更新</h3>
+<p>在 <code>/etc/XrayQ/config.yml</code> 顶层找到 <code>GeoUpdate</code>，把 <code>Enabled</code> 改成 <code>false</code>。没有这一段时加下面两行。升级会保留这个设置，手动更新和回滚仍可使用。改回 <code>true</code> 后自动恢复。</p>
+<pre data-lang="YAML"><code>GeoUpdate:
+  Enabled: false</code></pre>
+<h3 id="timezone">按哪个时区执行</h3>
+<p>省略 <code>TimeZone</code> 时使用 UTC。北京时间全年比 UTC 快 8 小时，所以默认计划在北京时间周日 17:55 执行。按当地钟表时间执行时，直接填地区名。比如希望每周日纽约时间 04:55 更新，只需在 <code>/etc/XrayQ/config.yml</code> 顶层写下面三行，星期和频率沿用默认值。</p>
+<pre data-lang="YAML"><code>GeoUpdate:
+  Time: "04:55"
+  TimeZone: America/New_York</code></pre>
+<p>纽约冬季的 04:55 对应 09:55 UTC，夏季对应 08:55 UTC。系统会自动换算。<code>status</code> 通常按服务器本地时区显示，核对时请看时间后面的时区。按北京时间执行可用 <code>Asia/Shanghai</code>。运行 <code>timedatectl list-timezones</code> 查地区名。这里不接受 <code>Local</code>、<code>+08:00</code> 或 <code>EST</code>。</p>
+<p>已有 <code>GeoUpdate</code> 时直接改里面的字段，保留自定义下载地址。保存后 systemd 自动同步时间、时区和频率。只改下载地址，下次检查就会用新地址。只改 <code>GeoUpdate</code> 字段不会重建节点。</p>
+<h3 id="sources">自定义下载地址和频率</h3>
+<p>下面列出完整配置，和 <code>Nodes</code> 同级，每台机器只写一份。用 <code>daily</code> 每天执行，<code>weekly</code> 看 <code>Weekday</code>，<code>monthly</code> 看 <code>DayOfMonth</code>。<a href="./reference.html#field-GeoUpdate">查各项默认值</a>。</p>
+<pre data-lang="YAML"><code>GeoUpdate:
+  Enabled: true
+  GeoIPURL: https://github.com/MetaCubeX/meta-rules-dat/releases/latest/download/geoip.dat
+  GeoSiteURL: https://github.com/MetaCubeX/meta-rules-dat/releases/latest/download/geosite.dat
+  # 默认在下载地址后加 .sha256sum。自建镜像另有校验地址时再填下面两项。
+  # GeoIPSHA256URL: https://example.org/geoip.dat.sha256sum
+  # GeoSiteSHA256URL: https://example.org/geosite.dat.sha256sum
+  Frequency: weekly       # daily 每天，weekly 每周，monthly 每月
+  Weekday: Sun            # 每周用 Mon 到 Sun
+  DayOfMonth: 1           # 每月用 1 到 28
+  Time: "09:55"
+  TimeZone: UTC           # 例如 America/New_York 或 Asia/Shanghai</code></pre>
+<p>使用自建镜像时，请提供 HTTPS 直链和两个文件各自的 SHA-256 校验文件。每个校验文件只写一行十六进制摘要，可附文件名。下载地址不接受账号、查询参数或片段。</p>
+<details><summary>保存后计划没变，怎么排查？</summary>
+<p>检查主配置和监听服务的日志。配置有误时先修正，再核对下次执行时间。</p>
+<pre data-lang="BASH"><code>sudo xrayq check
+sudo journalctl -u xrayq-geo-sync.service -n 30
+sudo xrayq geo_schedule status</code></pre>
+<p><code>sudo xrayq geo_schedule disable</code> 会暂停定时器和配置监听。暂停后可用 <code>sudo xrayq geo_schedule apply</code> 恢复监听并按配置同步。升级也会恢复监听。要长期关闭定时更新，请用 <code>Enabled: false</code>。</p></details>
+<h3>成对更新或回退</h3>
+<p>安装包用的是 <a href="https://github.com/MetaCubeX/meta-rules-dat">MetaCubeX</a> 的一份固定版本。想单独更新，运行下面的命令。</p>
+<pre data-lang="BASH · 单独更新"><code>sudo xrayq update_geo</code></pre>
+<p>脚本先比对两份 SHA-256。内容有变化时，下载文件，再核对一次摘要，用本机配置做预检。已有连接沿用原出口，新连接使用新规则。下载、预检或加载失败时，脚本保留旧库，不会重启服务。用 <code>sudo journalctl -u xrayq-geo.service -n 30</code> 查看执行记录。</p>
+<p>更新会重新读取 GeoIP 和 GeoSite，沿用运行中的路由、DNS、嗅探和出站配置。路由使用 webhook 或启用了外部 MPH 缓存时，热更新会被拒绝。单独修改 JSON 文件仍需按原流程重载配置。</p>
+<pre data-lang="BASH · 需要时回滚"><code>sudo xrayq update_geo rollback</code></pre>
+<p>这条命令会把当前两份文件和上一对互换。脚本只留一份备份，用了自定义分类要另存一份。运行前确认已安装 <code>gzip</code>、<code>cmp</code> 和 <code>flock</code>。</p>
+</section>
+<section id="warp">
+<h2>让指定网站走 WARP</h2>
+<p>默认配置不包含 WARP 密钥。要让指定网站走 WARP，可以把 Cloudflare 客户端设成本机 SOCKS 代理。下面的 <code>connect</code> 会改变 WARP 的工作模式。已有其他服务使用 WARP 时，先核对影响。</p>
+<p>安装命令支持 Debian 12、13 和 Ubuntu 22.04、24.04、26.04，使用 Cloudflare 官方 apt 源。其他系统先自行安装官方客户端。</p>
+<pre data-lang="BASH · 逐步执行"><code>sudo xrayq warp install
+sudo xrayq warp register
+sudo xrayq warp connect
+sudo xrayq warp status</code></pre>
+<p><code>register</code> 会保留现有注册。首次注册时，请阅读官方客户端的提示。<code>connect</code> 会先配置本机代理端口 40000，成功后再连接。用下面的命令确认请求是否经过 WARP。</p>
+<pre data-lang="BASH"><code>curl -fsS --proxy socks5h://127.0.0.1:40000 https://www.cloudflare.com/cdn-cgi/trace | grep '^warp='</code></pre>
+<p>确认 WARP 已连上，再把下面这一项加到 <a href="./outbound.html">custom_outbound.json</a> 的数组里，和前一项用逗号隔开。</p>
+<pre data-lang="JSON · 单个出站"><code>{
+  "tag": "WARP_out",
+  "protocol": "socks",
+  "settings": {"servers": [{"address": "127.0.0.1", "port": 40000}]}
+}</code></pre>
+<p>下面这条放到 <a href="./routing.html">route.json</a> 的拦截规则之后、最后一条通用规则之前。<code>full:</code> 后面填指定的公网域名。SOCKS 出口没有直连出口的 <code>finalRules</code> 检查，请勿把内网目标转给它。</p>
+<pre data-lang="JSON · 单条路由"><code>{"domain":["full:example.org"], "network":"tcp", "outboundTag":"WARP_out"}</code></pre>
+<p>执行 <code>sudo xrayq check &amp;&amp; sudo xrayq restart</code>。要停用时，先删掉这条路由和对应出口，检查并重启，再运行 <code>sudo xrayq warp disconnect</code>。</p>
+</section>
+<section id="ops">
+<h2>维护与排错</h2>
+<h3>查看版本、配置和最近的日志</h3>
+<pre data-lang="BASH · 按需选用"><code>sudo xrayq version
+sudo xrayq check
+sudo xrayq status
+sudo journalctl -u xrayq -n 80 --no-pager</code></pre>
+<h3>更新节点程序</h3>
+<p>先备份程序和配置。下面的命令会下载并校验最新正式版。正在运行的服务会重启，已有连接会断开。只需更新管理菜单时，单独运行 <code>sudo xrayq update_shell</code>。</p>
+<pre data-lang="BASH"><code>sudo xrayq update
+sudo xrayq version</code></pre>
+<div class="note"><strong>证书固定。</strong> 鉴于 <a href="https://pkg.go.dev/vuln/GO-2026-6651">GO-2026-6651</a>，XrayQ 拒绝非空的 <code>pinnedPeerCertSha256</code>。依赖该字段的部署应使用已修复的核心，保留证书验证。面板的 XHTTP extra 在拉取时检查。</div>
+<h3>面板断联时的处理</h3>
+<p>Linux 上的 Xboard V2 节点默认启用以下功能。服务账号需要可写的私有目录，root 默认用 <code>/var/lib/xrayq/</code>，容器请挂载持久卷。</p>
+<ul><li><a href="https://github.com/{{OWNER}}/XrayQ/blob/main/docs/vision-offline.md">Vision 离线授权</a>适用于 VLESS + TCP/RAW + REALITY + Vision。从最后一次成功同步起最多保留授权 12 小时，期间可能收不到封禁。设 <code>XRAYQ_OFFLINE_TTL=0</code> 可关闭。</li>
+<li><a href="https://github.com/{{OWNER}}/XrayQ/blob/main/docs/traffic-journal.md">流量持久化</a>会保存待报流量。未收到确认时自动重试一次，可能重复扣量。设 <code>XRAYQ_TRAFFIC_MODE=manual</code> 改为人工核对，设 <code>off</code> 关闭。</li></ul>
+<details><summary>配置检查通过了，为什么还启动不了？</summary>
+<p><code>check</code> 只读本机文件。它不会占用端口、申请证书或登录面板。先查端口是否被占用、服务能否读取证书，再看日志里的状态码。</p>
+<ul><li>401 或 403 时核对通信密钥和反向代理。若配置能拉取，但用户列表返回 403，检查防火墙是否只放行了 <code>config</code>。</li><li>404 时核对 <code>ApiHost</code> 和 API 版本。</li></ul><p>发日志求助前，删掉完整请求链接和密钥。</p></details>
+<details><summary>节点在线，为什么面板没有流量或设备记录？</summary><p>确认测试账号能用这个节点，实际打开一个网站，等一个 <code>PushInterval</code>。再看 <code>push</code> 和 <code>alive</code> 请求有没有报错。流量没变化时检查 <code>DisableUploadTraffic</code>，没有在线记录时检查 <code>DeviceOnlineMinTraffic</code>。其他节点要等下次同步才能看到变化。</p></details>
+<details><summary>XHTTP 返回 404 或频繁断开，先查什么？</summary><p>先直连，核对 <code>host</code>、<code>path</code>、<code>mode</code> 和 TLS 设置，<code>flow</code> 留空。直连正常再检查反向代理有没有改路径、限制请求大小或设置过短的超时。手填能连时，对比订阅导入的参数。</p></details>
+<details><summary>路由报错或出口不对，怎么排查？</summary><p>先查 JSON 数组和末尾多余的逗号，再看出口标签是否重复、大小写是否一致。如果服务能启动，流量却走错了出口，先查<a href="./routing.html">规则顺序和域名</a>。刚换过规则库，可以<a href="./geo.html">恢复上一版</a>再试。</p></details>
+</section>
+<section id="bench">
+<h2>ARM64 性能记录</h2>
+<p>这项测试在同一台 ARM64 机器上收发数据，用来比较版本。TCP 和 XHTTP 各发 1,024 次请求，并发数 128，每次返回 64 KiB。</p>
+<p>报告里能看到失败次数、每秒请求数、p95 延迟和内存占用。p95 表示 95% 的请求在这个时间内完成。RSS 只统计 XrayQ 进程占用的常驻内存。</p>
+<p>要自己跑一次，打开 <a href="https://github.com/{{OWNER}}/XrayQ/actions/workflows/arm64.yml">ARM64 loopback</a>，选择 main，运行后看任务摘要。短时间的本机结果无法估算公网速度、长期内存或能带多少用户。</p>
+</section>
+<footer><span>XrayQ</span><a href="https://github.com/{{OWNER}}/XrayQ/blob/main/LICENSE">MPL 2.0</a><a href="#top">返回顶部 ↑</a></footer>
+</main></div>
+</body></html>

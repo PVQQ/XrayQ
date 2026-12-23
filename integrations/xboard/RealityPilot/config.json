@@ -1,0 +1,34 @@
+{
+  "name": "XrayQ · REALITY 分批订阅",
+  "code": "reality_pilot",
+  "type": "feature",
+  "version": "1.0.0",
+  "author": "XrayQ contributors",
+  "description": "只给指定账号下发带 xrayq-pilot 标签的 VLESS + REALITY 测试节点。默认隐藏测试节点，原有节点仍用 Xboard 模板。",
+  "config": {
+    "node_ids": {
+      "type": "string",
+      "label": "测试节点 ID",
+      "default": "",
+      "description": "填写带 xrayq-pilot 标签的新节点 ID，多个用英文逗号分隔。留空时不下发测试节点。"
+    },
+    "preview_user_ids": {
+      "type": "string",
+      "label": "允许预览的用户 ID",
+      "default": "",
+      "description": "多个 ID 用英文逗号分隔。在测试账号的订阅副本中设置 flag=shadowrocket 和 xr_trial=1，只返回测试节点。"
+    },
+    "append_user_ids": {
+      "type": "string",
+      "label": "允许在原订阅中追加节点的用户 ID",
+      "default": "",
+      "description": "真机验证通过后再填写。该账号的所有匹配设备刷新 Shadowrocket 订阅后都会看到新条目。移除 ID 后，下次刷新停止追加。"
+    },
+    "fingerprint": {
+      "type": "string",
+      "label": "测试节点的 TLS 指纹",
+      "default": "chrome",
+      "description": "只改新节点。auto 省略 fp。panel 跟随面板，关闭 uTLS 时省略 fp，选 Random 时由面板抽取。也可指定 chrome、firefox、safari、ios 或 edge。"
+    }
+  }
+}

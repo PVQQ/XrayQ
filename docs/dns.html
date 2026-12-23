@@ -1,0 +1,55 @@
+<h2>DNS 分流</h2>
+<p>要让节点按域名选择 DNS，客户端得把域名交给节点。手机已经解析好 IP 时，节点可能直接连接该 IP，跳过 DNS 查询。</p>
+<nav class="jump" aria-label="DNS 小节"><a href="#enable">启用</a><a href="#split">指定网站</a><a href="#fallback">备用 DNS</a><a href="#verify">验证</a></nav>
+<h3 id="enable">启用 dns.json</h3>
+<p>在 <a href="./config.html">config.yml</a> 找到 <code>DnsConfigPath</code>，填上文件路径，和 <code>Log</code> 左对齐。默认值为空，只把文件放进目录不会生效。</p>
+<pre data-lang="YAML · config.yml"><code>DnsConfigPath: /etc/XrayQ/dns.json</code></pre>
+<p>所有网站都用同一组 DNS 时，可以直接用<a download href="./dns.json">安装包里的示例</a>。其中的 <code>localhost</code> 指服务器的系统 DNS。</p>
+<h3 id="split">为指定域名选择 DNS</h3>
+<p>把下面的 <code>1.1.1.1</code> 换成服务商给你的 DNS 地址。把 <code>domains</code> 里的两个例子换成网站和播放器实际访问的域名。其他网站交给 <code>8.8.8.8</code>。</p>
+<pre data-lang="JSON · 完整 dns.json"><code id="dns-split">{
+  "servers": [
+    {
+      "address": "1.1.1.1",
+      "domains": ["full:video.example.org", "domain:media.example.org"],
+      "skipFallback": true
+    },
+    "8.8.8.8"
+  ],
+  "disableFallbackIfMatch": true,
+  "tag": "dns_inbound"
+}</code></pre>
+<p><code>servers</code> 列出可用的 DNS。<code>address</code> 是服务器地址，<code>domains</code> 指定它负责哪些域名。<code>tag</code> 给内置 DNS 发出的查询起名，方便在路由里区分这些请求。</p>
+<table><thead><tr><th>写法</th><th>匹配范围</th></tr></thead><tbody>
+<tr><td><code>full:video.example.org</code></td><td>只匹配这个主机名。加上子域名就不匹配了。</td></tr>
+<tr><td><code>domain:media.example.org</code></td><td>包括它自己和所有子域名，例如 <code>cdn.media.example.org</code>。</td></tr>
+<tr><td><code>geosite:google</code></td><td>按<a href="./geo.html">域名库</a>的分类匹配。先检查本机是否有这个分类。</td></tr>
+</tbody></table>
+<p>DNS 看不到网址里的路径。<code>example.org/watch</code> 和 <code>example.org/login</code> 不能按路径拆开。能打开首页却播不了视频，先检查播放器实际请求的域名。</p>
+<details id="fallback"><summary>专用 DNS 和默认 DNS 之间的回退</summary>
+<p>这两项分别控制哪些查询可以使用备用 DNS。</p><ul><li><code>skipFallback: true</code> 写在专用 DNS 里。其他域名解析失败时，跳过这台专用 DNS。</li>
+<li><code>disableFallbackIfMatch: true</code> 写在最外层。命中指定域名后，即使查询失败，内置 DNS 也不再请求默认 DNS。允许回退时改成 <code>false</code>。</li></ul>
+<p>这两项只影响内置 DNS。默认出口使用 <code>UseIPv4v6</code>，还可能调用系统 DNS。要让查询失败时直接停止连接，可以<a href="./outbound.html#out-freedom">单独建一个直连出口</a>，去掉固定的 <code>sendThrough</code>，把 <code>sockopt.domainStrategy</code> 设为 <code>ForceIPv4v6</code>。再用<a href="./routing.html#one-site">域名规则</a>选这个出口。专用 DNS 宕机时，这个网站也会打不开。</p></details>
+<details><summary>只查 IPv4</summary>
+<p>下面的设置会影响所有网站。如果只想改一个网站，把 <code>queryStrategy</code> 放到上面例子的 <code>address</code> 旁边即可。</p>
+<pre data-lang="JSON · 只查 IPv4"><code id="dns-v4">{
+  "queryStrategy": "UseIPv4",
+  "servers": ["1.1.1.1"]
+}</code></pre>
+</details><details><summary>通过 HTTPS 查询 DNS（DoH）</summary><p>确认服务器能访问这个 HTTPS 地址。这里直接用 IP，省去了先查 DNS 服务器域名的一步。</p>
+<pre data-lang="JSON · DoH"><code id="dns-doh">{
+  "servers": ["https://1.1.1.1/dns-query"]
+}</code></pre>
+</details><details><summary>临时给一个域名指定 IP</summary><p>测试自己的网站时，把 <code>192.0.2.10</code> 换成新服务器的 IP。测完删掉这条 <code>hosts</code> 记录，否则以后换了服务器，还可能连到旧地址。</p>
+<pre data-lang="JSON · 固定记录"><code id="dns-hosts">{
+  "hosts": {"full:img.example.org": "192.0.2.10"},
+  "servers": ["1.1.1.1"]
+}</code></pre></details>
+<h3 id="verify">核对实际使用的 DNS</h3>
+<ol>
+<li>运行 <code>sudo xrayq check</code>，通过后<a href="./config.html#apply">重启服务</a>。本地检查不会发起 DNS 查询。</li>
+<li>临时把 <code>Log.Level</code> 改成 <code>debug</code>，让客户端把域名交给代理。分别打开指定网站和另一个普通网站。在日志里找 <code>will use DNS in order</code>，对比两次查询的服务器顺序。测完调回原级别，避免长时间记录访问域名。</li>
+<li>没有新查询时，先关掉旧连接、清理客户端缓存。客户端只传 IP 时，即使<a href="./sniff.html">嗅探</a>认出了域名，<code>RouteOnly: true</code> 通常仍会连接原 IP。</li>
+</ol>
+<div class="note">更换 DNS 可能改变网站返回的服务器地址。平台还可能检查出口 IP 和账号地区。如果要换的是出口 IP，请看<a href="./routing.html">路由策略</a>和<a href="./outbound.html">自定义出口</a>。</div>
+<p><a href="https://xtls.github.io/config/dns.html">Xray 内置 DNS 参考</a></p>

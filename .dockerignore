@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+dist/
+public/
+.lego/
+cert/
+*.log
+config.yml
+xrayq

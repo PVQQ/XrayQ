@@ -1,0 +1,78 @@
+<h2>配置生成器</h2>
+<nav class="jump" aria-label="配置生成器"><a href="#trial-builder">测试节点</a><a href="#pool">出口 IP 轮换</a></nav>
+<h3 id="trial-builder">生成测试节点配置</h3>
+<p>此表单为独立测试服务 <code>xrayq-pilot</code> 生成文件。浏览器在本地处理输入，不连接面板。请勿输入令牌、私钥或订阅地址。</p>
+<noscript><div class="note">生成文件需要 JavaScript。也可参照<a href="./pilot.html">独立服务安装步骤</a>，直接编辑试点安装器自带的配置。</div></noscript>
+<form id="builder" autocomplete="off">
+<fieldset><legend>01　新节点</legend>
+<div class="grid">
+<label class="wide">Xboard 根地址<input type="url" name="api" placeholder="https://panel.example.com" required maxlength="256" spellcheck="false"></label>
+<label>新节点 ID<input name="id" type="number" min="1" max="2147483647" placeholder="例如 108" required></label>
+<label>独立服务端口<input name="port" type="number" min="1024" max="65535" value="24443" required></label>
+<label class="wide">VLESS 传输与安全<select name="mode"><option value="vision">TCP + REALITY + Vision</option><option value="tcp">TCP + REALITY（空 flow）</option><option value="xhttp">XHTTP + REALITY（空 flow）</option></select></label>
+<label class="wide" id="path-row" hidden>XHTTP 路径<input name="path" value="/transport" maxlength="128"></label>
+<label class="tick wide"><input type="checkbox" name="encryption">同时测试 VLESS Encryption（在面板生成密钥）</label>
+</div>
+<p class="hint">在面板设置传输方式、端口、flow 和密钥。ZIP 内的清单列出需要核对的值。生成的配置会开启 <code>RequireREALITY</code>，只用面板的 REALITY 参数。</p></fieldset>
+<fieldset><legend>02　嗅探与分流</legend>
+<div class="grid">
+<label>嗅探范围<select name="sniff"><option value="all" selected>HTTP、TLS、QUIC（默认）</option><option value="web">HTTP 和 TLS</option><option value="tls">仅 TLS</option><option value="off">关闭嗅探</option></select></label>
+<label>路由时何时查 IP<select name="strategy"><option>AsIs</option><option>IPOnDemand</option><option>IPIfNonMatch</option></select></label>
+<label class="wide tick"><input type="checkbox" name="routeOnly" checked>RouteOnly · 按域名选出口，通常仍连原 IP</label>
+<label>默认直连出口<select name="out"><option value="IPv4_out">IPv4 优先，查不到再查 IPv6</option><option value="IPv6v4_out">IPv6 优先，查不到再查 IPv4</option><option value="IPv6_out">UseIPv6 · 优先用 IPv6 解析</option></select></label>
+<label>DNS 配置<select name="dns"><option value="default">核心默认</option><option value="system">本机解析器</option><option value="cloudflare">Cloudflare · 1.1.1.1</option><option value="google">Google · 8.8.8.8</option></select></label>
+<label class="wide">单独匹配的 GeoSite 分类（可选）<input name="geo" placeholder="例如 cn 或 geosite:cn" maxlength="80" spellcheck="false"></label>
+<label class="wide">匹配分类后使用<select name="geoOut"><option value="IPv6v4_out">IPv6 优先，查不到再查 IPv4</option><option value="IPv4_out">IPv4 优先，查不到再查 IPv6</option><option value="IPv6_out">UseIPv6</option><option value="block">拦截</option></select></label>
+</div>
+<p class="hint">默认值和新安装的模板相同。关闭嗅探可能影响 BitTorrent 识别。填写 GeoSite 分类前，先确认本机的域名库里有这一项。<a href="./sniff.html">嗅探选项</a> · <a href="./routing.html">路由策略</a></p></fieldset>
+<fieldset><legend>03　同步与限额</legend>
+<div class="grid">
+<label>拉取间隔 · 秒<input name="pull" value="0" type="number" min="0" max="86400"></label>
+<label>上报间隔 · 秒<input name="push" value="0" type="number" min="0" max="86400"></label>
+<label>限速 · Mbps<input name="speed" value="0" type="number" min="0" max="1000000"></label>
+<label>来源 IP 数量限制<input name="device" value="0" type="number" min="0" max="1000000"></label>
+</div><p class="hint">填 0 跟随面板。面板没给有效间隔时，每 60 秒同步一次。填正数就用这里的值。<a href="./sync.html">同步与限速</a></p></fieldset>
+<fieldset><legend>04　可选出口</legend>
+<label class="tick"><input type="checkbox" name="warp">已验证本机 WARP SOCKS 代理，添加指定域名的 TCP 路由</label>
+<div id="warp-row" hidden><label>允许的完整公网域名<input name="domains" placeholder="www.example.org, static.example.org" maxlength="512" spellcheck="false"></label>
+<p class="hint">多个域名用英文逗号隔开。这条规则排在 GeoSite 前面，使用本机的 <code>127.0.0.1:40000</code>。SOCKS 代理不会执行直连出口的最终 IP 检查，只填确认会解析到公网地址的域名。<a href="./warp.html">设置 WARP</a></p></div>
+</fieldset>
+<div class="actions"><button type="button" id="zip" disabled>下载配置包 ZIP ↓</button><button type="reset">重置</button><a href="./pilot.html#install">安装步骤 →</a></div>
+<p id="feedback" role="status">填写 Xboard 根地址、新节点 ID 和服务端口。</p>
+</form>
+<div id="preview" hidden>
+<h3>检查生成结果</h3>
+<div class="actions"><select id="filename" aria-label="文件预览"></select><button id="download" type="button">下载当前文件 ↓</button></div>
+<pre data-lang="预览"><code id="output"></code></pre>
+<div class="note">下载包里没有通信密钥。把文件放到测试目录后，在服务器上替换 <code>CHANGE_ME</code>。重新导入配置要再填一次。请保留原节点的文件。</div>
+</div>
+<h3 id="pool">生成出口 IP 地址池</h3>
+<p>地址池单独生成，无需填写上面的节点信息。测试节点 ZIP 不包含地址池。<a href="./outbound.html#source-pool">查看配置步骤</a></p>
+<div class="note">导出地址池后，在节点上运行 <code>sudo xrayq check --sources</code>，核对源 IP 和下次轮换时间。</div>
+<form id="pool-builder" autocomplete="off">
+<fieldset><legend>出口和时间</legend>
+<div class="grid">
+<label>修改哪个出口<select name="tag"><option value="IPv6v4_out">IPv6v4_out · 优先 IPv6</option><option value="IPv4_out">IPv4_out · 优先 IPv4</option><option value="IPv6_out">IPv6_out · 查询 IPv6</option></select></label>
+<label>轮换方式<select name="schedule"><option value="interval">每隔几分钟</option><option value="daily">每天指定时间</option></select></label>
+<label id="pool-minutes">间隔（分钟）<input type="number" min="1" max="2147483647" name="minutes" value="30"></label>
+<label id="pool-times" hidden>每日轮换时间（逗号分隔）<input name="times" value="08:00, 16:00, 23:30" maxlength="10080"></label>
+<label id="pool-zone" hidden>时区<input name="zone" value="UTC" maxlength="64" spellcheck="false" autocapitalize="off"></label>
+</div>
+<p class="hint">按间隔轮换时从 1970 年 1 月 1 日 00:00 UTC 算起，例如每 30 分钟就是整点和半点。指定时间时，时区填 <code>America/New_York</code> 这样的名字会自动适配夏令时，也可以填 <code>-05:00</code> 这样的固定时差。</p>
+</fieldset>
+<fieldset><legend>本机已有的地址</legend>
+<div class="grid">
+<label>IPv6 地址<textarea name="ipv6" rows="5" spellcheck="false" placeholder="2001:db8::10&#10;2001:db8::11"></textarea></label>
+<label>IPv4 地址<textarea name="ipv4" rows="5" spellcheck="false" placeholder="192.0.2.10&#10;192.0.2.11"></textarea></label>
+</div>
+<p class="hint">按轮换顺序每行填一个本机地址。只填一个时固定使用它，空白栏交给系统选址。灰字为示例地址。</p>
+</fieldset>
+<p class="note" id="pool-status" role="status"></p>
+<p class="hint">预览使用浏览器时钟。在服务器运行 <code>sudo xrayq check --sources</code> 查看本机可用地址。</p>
+<div class="actions"><button type="button" id="pool-save" disabled>下载完整出口模板 ↓</button><button type="reset">重置地址池</button></div>
+</form>
+<div id="pool-preview" hidden>
+<h3>核对选中的出口</h3>
+<p>下载文件包含所有默认出口。如果你改过配置，只把下面的 <code>sendThroughPool</code> 加到对应的出口，去掉原来的 <code>sendThrough</code>。保留其他设置。</p>
+<pre data-lang="单个出口"><code id="pool-output"></code></pre>
+</div>

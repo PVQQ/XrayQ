@@ -1,0 +1,132 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['**/*.go', '**/*.proto', 'go.mod', 'go.sum', 'release/**', '.github/workflows/release.yml']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the version in cmd/version.go from main'
+        type: boolean
+        default: false
+      all_platforms:
+        description: 'Also build the additional desktop and server targets'
+        type: boolean
+        default: false
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          BUILD_ALL: ${{ inputs.all_platforms || github.ref_type == 'tag' }}
+        run: |
+          tag="v$(awk -F '"' '/^[[:space:]]*version[[:space:]]*=/ {print $2}' cmd/version.go)"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          targets="linux-amd64 linux-arm64 linux-s390x"
+          if [[ "$BUILD_ALL" == true ]]; then
+            targets+=" linux-386 linux-arm5 linux-arm6 linux-arm7 linux-riscv64 linux-mips64 linux-mips64le linux-mipsle linux-mips linux-ppc64le"
+            targets+=" windows-amd64 windows-386 freebsd-386 freebsd-amd64 freebsd-arm64 freebsd-arm7 openbsd-amd64 darwin-amd64 darwin-arm64 android-arm64"
+          fi
+          echo "targets=$(jq -cn --arg list "$targets" '$list | split(" ")')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: Test offline node and transport contracts
+        if: matrix.target == 'linux-amd64'
+        run: |
+          go vet -trimpath ./...
+          go test -trimpath -run '^TestXboard|^TestBuild(V2ray|Trojan|SS)$' ./...
+      - name: Build and checksum
+        env:
+          TARGET: ${{ matrix.target }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          export GOOS="${TARGET%-*}"
+          export GOARCH="${TARGET#*-}"
+          if [[ "$GOARCH" =~ ^arm([567])$ ]]; then
+            export GOARM="${BASH_REMATCH[1]}"
+            export GOARCH=arm
+          fi
+          bash release/package.sh "$TAG"
+          if [[ $TARGET == linux-amd64 ]]; then
+            d=$(mktemp -d)
+            unzip -q dist/XrayQ-linux-64.zip -d "$d"
+            sed -i "s|/etc/XrayQ/|$d/|g;s|panel.example.com|panel.invalid|;s/CHANGE_ME/ci-fixture/" "$d/config.yml"
+            "$d/xrayq" check -c "$d/config.yml" --assets "$d"
+            CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$d/xray" github.com/xtls/xray-core/main
+            XRAYQ_BIN="$d/xrayq" XRAY_BIN="$d/xray" go test -trimpath -count=1 -run '^TestRealitySamePort$' ./release/perf
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+  publish:
+    needs: [plan, build]
+    if: >-
+      github.event.repository.fork == false && github.event.repository.name == 'XrayQ' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'push' && github.ref_type == 'tag') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: dist
+      - name: Publish verified assets
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          sha256sum -c ./*.sha256
+          for platform in linux-64 linux-arm64-v8a linux-s390x; do
+            test -s "XrayQ-$platform.zip"
+            test -s "XrayQ-$platform.zip.sha256"
+          done
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            gh release upload "$TAG" ./*.zip ./*.sha256
+          else
+            gh release create "$TAG" --latest --target "$GITHUB_SHA" --title "XrayQ $TAG" \
+              --notes "Linux packages and SHA-256 checksums for XrayQ. Installer and migration guide at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/XrayQ-scripts" \
+              ./*.zip ./*.sha256
+          fi

@@ -1,0 +1,13 @@
+<h2>本地拦截规则</h2>
+<p>本地规则用于拦截指定目标。要为某个网站选择出口，请改<a href="./routing.html">路由策略</a>。默认 <code>RuleListPath</code> 留空，本地规则不会生效。</p>
+<p>请新建规则文件。安装包里的 <code>rulelist</code> 带有示例域名，直接启用可能误拦正常网站。</p>
+<pre data-lang="文本 · /etc/XrayQ/local-rules.txt"><code>^tcp:blocked\.example\.org:443$</code></pre>
+<p>上面这行只匹配 <code>tcp:blocked.example.org:443</code>。<code>\.</code> 匹配句点，<code>^</code> 和 <code>$</code> 限定整行。每行写一条 Go 正则，空行会跳过。不要在行尾加注释。</p>
+<pre data-lang="YAML · 修改同一节点下已有的两项"><code>ApiConfig:
+  RuleListPath: /etc/XrayQ/local-rules.txt
+ControllerConfig:
+  DisableGetRule: false</code></pre>
+<p>只改同一节点下的这两项。保留原有面板地址、通信密钥和节点 ID。确认服务有权限读取文件，再<a href="./config.html#apply">检查配置并重启</a>。</p>
+<details><summary>域名规则没有命中时</summary>
+<p>节点只收到 IP 时无法匹配域名。若已收到域名，检查 <code>DisableGetRule</code>。设成 <code>true</code> 会同时停用面板和本地规则，<code>route.json</code> 仍然生效。</p></details>
+<p>要撤销本地拦截，把 <code>RuleListPath</code> 改回 <code>""</code>。面板的拦截规则仍会生效。</p>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Shadowrocket · Vision 指纹对照</title>
+<style>
+:root{color-scheme:light dark;--accent:light-dark(#005d54,#76dfce);font:17px/1.65 system-ui,sans-serif}
+body{max-width:44rem;margin:3rem auto;padding:0 1rem}
+h1{font-size:1.6rem;line-height:1.3;margin:.2rem 0 1rem}
+h2{font-size:1.12rem;margin:1.6rem 0 .4rem}
+small,strong,label{color:var(--accent);font-weight:650}
+textarea,button{font:inherit;border-radius:.5rem;padding:.55rem .85rem;border:1px solid var(--accent)}
+textarea{box-sizing:border-box;width:100%;display:block;margin:.5rem 0;font:15px/1.5 monospace}
+button{cursor:pointer;background:transparent;color:var(--accent);margin:0 .3rem .4rem 0}
+#make{background:var(--accent);color:Canvas}
+#note{font-weight:600}
+article{padding:1rem 0;border-bottom:1px solid #8886}
+</style>
+<main>
+<small>XRAYQ　/　VLESS · REALITY · VISION</small>
+<h1>对比 Shadowrocket 的三种指纹设置</h1>
+<p>在本机打开下载的 HTML，粘贴一条自己的测试节点链接。页面离线生成副本，不保存记录。链接含账号凭据，请勿分享，测完清空剪贴板。</p>
+<label for="input">测试节点的 vless:// 链接</label>
+<textarea id="input" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" rows="4" placeholder="不要粘贴订阅网址或面板密钥"></textarea>
+<button id="make">生成三个副本</button><button id="clear">清空</button>
+<div id="note" role="status"></div>
+<section id="results"></section>
+<h2>测试步骤</h2>
+<ol>
+<li>记下 Shadowrocket 和 iOS 的版本及原全局指纹（B）。导入副本，记录每个节点在「TLS → Fingerprint」中显示的值（A）。若客户端合并了同址节点，请分次导入。</li>
+<li>将全局「Settings → Tunnel → TCP → TLS → Fingerprint」设为 Safari26_3，依次选 00、01、02。每次断开再连，在确保流量经过该节点的模式下打开同一个网页，记录成败。Ping 成功不能证明网页流量经过节点。</li>
+<li>将 B 换成 Safari16_0，重复三项。再固定 B，手动切换一个副本的 A，断开重连复测。最后恢复 B 和原来的代理模式。</li>
+</ol>
+<p>反馈时只附版本、A、B、测试结果和脱敏错误类型。客户端导出时可能重写参数，核对原始订阅请查看导入前的链接。</p>
+</main>
+<script id="converter">
+function variants(input) {
+  const raw = input.trim();
+  if (!/^vless:\/\/[^?#\s]+\?[^#\s]+(?:#[^\r\n]*)?$/.test(raw) ||
+      raw.length > 16384 || raw.indexOf('vless://', 1) >= 0) throw Error();
+  const [base, query] = raw.split('#', 1)[0].split('?');
+  const params = new URLSearchParams(query);
+  const native = params.get('xtls') === '2' && params.get('tls') === '1';
+  const standard = params.get('security') === 'reality' && params.get('flow') === 'xtls-rprx-vision';
+  if (!(native || standard) || !['tcp','raw'].includes(params.get('type') || 'tcp') ||
+      !params.get('pbk') || !params.get('sni') || raw.split('#',1)[0].split('?').length !== 2) throw Error();
+  // Keep encoding, order and repeated unrelated parameters exactly as received.
+  const retained = query.split('&').filter(part => {
+    const name = decodeURIComponent(part.split('=',1)[0]).toLowerCase();
+    if (['fingerprint','client-fingerprint','insecure','allowinsecure'].includes(name) &&
+        !/^(?:insecure|allowinsecure)=(?:0|false)$/i.test(part)) throw Error();
+    return name !== 'fp' && name !== 'remark';
+  });
+  return ['', 'chrome', 'safari'].map((fp,i) => {
+    const label = 'Q-0' + i + '-' + (fp || 'no-fp');
+    const pairs = retained.slice();
+    if (fp) pairs.push('fp=' + fp);
+    if (native) pairs.push('remark=' + label);
+    return {label, uri:base + '?' + pairs.join('&') + (native ? '' : '#' + label)};
+  });
+}
+</script>
+<script>
+const el = id => document.getElementById(id);
+function clearResults() {
+  el('note').textContent = '';
+  el('results').replaceChildren();
+}
+el('input').oninput = clearResults;
+el('clear').onclick = () => { el('input').value = ''; clearResults(); };
+el('make').onclick = () => {
+  clearResults();
+  let rows;
+  try { rows = variants(el('input').value); }
+  catch { el('note').textContent = '请检查链接是否为单个 VLESS + REALITY + TCP + Vision 节点。'; return; }
+  el('input').value = '';
+  for (const {label,uri} of rows) {
+    const box = document.createElement('article');
+    const title = document.createElement('strong');
+    title.textContent = label;
+    const text = document.createElement('textarea');
+    text.readOnly = true; text.value = uri; text.rows = 3; text.setAttribute('aria-label',label);
+    const copy = document.createElement('button');
+    copy.textContent = '复制节点';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(uri); copy.textContent = '已复制'; }
+      catch { text.focus(); text.select(); copy.textContent = '已选中，请手动复制'; }
+    };
+    box.append(title,text,copy);
+    el('results').append(box);
+  }
+};
+</script>
+</html>

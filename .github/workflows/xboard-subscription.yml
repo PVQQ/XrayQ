@@ -1,0 +1,30 @@
+name: Xboard subscription tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['integrations/xboard/**', '.github/workflows/xboard-subscription.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  subscription:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Keep this fixture in sync with the handbook build in pages.yml.
+      - uses: actions/checkout@v7
+        with:
+          repository: cedar2025/Xboard
+          ref: d826a3b32f73bde24acce2a3ab033c6538ce121d
+          path: upstream
+          sparse-checkout: app
+          persist-credentials: false
+      - name: Check legacy subscriptions and trial isolation
+        run: php -d error_reporting=8191 integrations/xboard/test.php upstream
+      - name: Check the Vision lab and its release verification
+        run: python3 -m unittest discover -s integrations/xboard/vision

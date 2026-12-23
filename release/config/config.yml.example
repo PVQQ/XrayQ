@@ -1,0 +1,122 @@
+# XrayQ
+# 全新安装后，填写 ApiHost、ApiKey、NodeID 和 NodeType，再运行 sudo xrayq check。
+# 从 XrayR 切到 V2 前，逐个核对节点编号、协议和端口。不要提交真实令牌或私钥。
+Log:
+  Level: warning          # none / error / warning / info / debug
+  AccessPath: ""          # 可填绝对路径，如 /etc/XrayQ/access.log
+  ErrorPath: ""
+DnsConfigPath: ""         # 可填 /etc/XrayQ/dns.json，留空使用核心默认 DNS
+RouteConfigPath: /etc/XrayQ/route.json
+InboundConfigPath: ""     # 可填 /etc/XrayQ/custom_inbound.json
+OutboundConfigPath: /etc/XrayQ/custom_outbound.json
+
+GeoUpdate:
+  Enabled: true           # Linux 主服务默认每周更新，改成 false 后仍可手动更新
+  GeoIPURL: https://github.com/MetaCubeX/meta-rules-dat/releases/latest/download/geoip.dat
+  GeoSiteURL: https://github.com/MetaCubeX/meta-rules-dat/releases/latest/download/geosite.dat
+  # 默认在下载地址后加 .sha256sum。自建镜像另有校验地址时再填下面两项。
+  # GeoIPSHA256URL: https://example.org/geoip.dat.sha256sum
+  # GeoSiteSHA256URL: https://example.org/geosite.dat.sha256sum
+  Frequency: weekly       # daily 每天，weekly 每周，monthly 每月
+  Weekday: Sun            # 每周用 Mon 到 Sun
+  DayOfMonth: 1           # 每月用 1 到 28
+  Time: "09:55"
+  TimeZone: UTC           # 例如 America/New_York 或 Asia/Shanghai
+
+ConnectionConfig:
+  Handshake: 4            # 以下四项单位为秒
+  ConnIdle: 300           # 双向无流量超时
+  UplinkOnly: 2           # 下行结束后保留上行
+  DownlinkOnly: 4         # 上行结束后保留下行
+  BufferSize: 64          # 单连接缓冲区，KiB
+
+Nodes:
+  - PanelType: Xboard     # Xboard 使用 V2。沿用 UniProxy V1 时填 NewV2board
+    ApiConfig:
+      ApiHost: "https://panel.example.com" # 面板根地址，不加 /api
+      ApiKey: "CHANGE_ME" # 填服务器通信密钥，不要填机器令牌或订阅令牌
+      # ApiKeyFile: /run/secrets/xboard_token  # 可选，使用时删除上面的 ApiKey
+      NodeID: 1
+      NodeType: Vless     # 与面板一致，可选 Vless / Vmess / Trojan / Shadowsocks
+      Timeout: 30         # 单个 API 请求超时，秒
+      SpeedLimit: 0       # Mbps，0 沿用面板，正数覆盖
+      DeviceLimit: 0      # 按来源 IP 估算，0 沿用面板，正数覆盖
+      RuleListPath: ""    # 每行一条正则表达式的本地文件
+      EnableVless: false  # 只用于旧 NodeType: V2ray
+      # VlessFlow: ""     # 仅部分旧面板使用。Xboard 的 flow、decryption、XHTTP 均由面板下发
+      # DisableCustomConfig: false # 仅 SSpanel 使用
+
+    ControllerConfig:
+      ListenIP: "0.0.0.0" # 监听所有 IPv4 接口。只接收本机反代时可填 127.0.0.1
+      SendIP: "0.0.0.0"   # 只影响自动生成的出站。自定义出口可用 sendThrough 或 sendThroughPool
+
+      # 同步间隔按秒填写。优先用本机正数，其次用面板周期，最后用 UpdatePeriodic。省略 UsePanelInterval 时跳过面板周期。
+      UsePanelInterval: true
+      PullInterval: 0     # 拉取配置、用户和设备数
+      PushInterval: 0     # 上报流量与在线 IP
+      UpdatePeriodic: 60  # 两个周期的后备值
+      DeviceOnlineMinTraffic: 0 # 每个上报周期的流量门槛，单位 kB。0 不过滤低流量设备
+      DisableUploadTraffic: false # true 停止流量上报，影响计费，在线 IP 仍可上报
+      DisableGetRule: false # true 跳过面板和 RuleListPath 的拦截规则，route.json 仍生效
+
+      # 域名分流。关闭嗅探后仍可匹配客户端直接发送的域名。
+      DisableSniffing: false # true 完全关闭嗅探，下方 Sniffing 设置失效，协议识别也可能受影响
+      Sniffing:
+        DestOverride: [http, tls, quic] # 按需添加 fakedns
+        RouteOnly: true     # 域名仅用于路由，保留原始目的地址
+        MetadataOnly: false # true 不读取应用层负载，不能据此获取 TLS SNI 或 HTTP Host
+        DomainsExcluded: [] # 排除域名覆盖，如 ["domain:example.org"]
+        IPsExcluded: []     # 排除目标 IP 覆盖，如 ["192.0.2.0/24"]
+      EnableDNS: false     # 控制自动生成的节点出站，默认路由走 custom_outbound.json
+      DNSType: AsIs        # 可选 UseIP / UseIPv4 / UseIPv6 / UseIPv4v6 / UseIPv6v4
+      EnableProxyProtocol: false # 仅在可信上游发送 PROXY 头时开启
+
+      # Xboard tls=2 时自动读取面板 REALITY。下面两个开关只控制本地覆盖。
+      RequireREALITY: false # 设为 true 时只接受面板下发的 Vless + REALITY，禁止本地覆盖
+      EnableREALITY: false
+      DisableLocalREALITYConfig: true
+      # 本地覆盖需把上面两项分别改为 true、false 并取消下方注释。
+      # REALITYConfigs:
+      #   Show: false
+      #   Dest: example.com:443
+      #   ProxyProtocolVer: 0
+      #   ServerNames: [example.com]
+      #   PrivateKey: ""  # 留空可继承面板密钥
+      #   MinClientVer: ""
+      #   MaxClientVer: ""
+      #   MaxTimeDiff: 0  # 毫秒，0 不限制
+      #   ShortIds: ["0123456789abcdef"] # 用引号保留前导零
+
+      CertConfig:
+        CertMode: none     # 适用于 REALITY、非 TLS 或外层终止 TLS。普通直连 TLS 必须配 file / http / tls / dns
+        RejectUnknownSni: false
+        CertDomain: node.example.com
+        CertFile: /etc/XrayQ/cert/node.example.com.crt
+        KeyFile: /etc/XrayQ/cert/node.example.com.key
+        # Provider: alidns
+        # Email: admin@example.com
+        # DNSEnv: {}      # 仅在本机配置 DNS 服务商所需凭据
+      RealityFallbackSpeedLimit: 100 # REALITY 回落每条连接上传、下载各 100 Kbps。省略或填 0 不限速。
+
+      EnableFallback: false # 适用于 VLESS 或 Trojan。启用 VLESS Encryption 时需关闭回落
+      FallBackConfigs:
+        - SNI: ""
+          Alpn: ""
+          Path: ""
+          Dest: "80"
+          ProxyProtocolVer: 0
+
+      AutoSpeedLimitConfig:
+        Limit: 0           # 超限阈值，单位 Mbps。0 关闭自动限速
+        WarnTimes: 0       # 允许超限次数
+        LimitSpeed: 0      # 触发后的限速，Mbps
+        LimitDuration: 0   # 限制时长，分钟
+      GlobalDeviceLimitConfig:
+        Enable: false      # 使用 Redis 跨节点计数，独立节点通常无需启用
+        RedisNetwork: tcp
+        RedisAddr: "127.0.0.1:6379"
+        RedisUsername: ""
+        RedisPassword: ""
+        RedisDB: 0
+        Timeout: 5         # 秒
+        Expiry: 60         # 秒

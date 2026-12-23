@@ -1,0 +1,104 @@
+Log|对象|控制 Xray 内核日志。省略整段 Log 时，内核日志级别为 none。面板同步另有日志。
+Level|none / error / warning / info / debug|日常使用 warning。排查问题时可临时改成 info 或 debug，结束后恢复原级别。none 关闭内核日志。
+AccessPath|路径 / 空字符串 / none|访问日志可能包含账号、来源 IP 和目标地址。留空时输出到控制台，填 none 关闭。要写入文件，先限制读取权限并设置定期清理。
+ErrorPath|路径 / 空字符串 / none|留空时，脚本安装的服务可用 journalctl 查看错误。要单独保存，填服务有权写入的完整文件路径。填 none 会关闭错误日志。
+DnsConfigPath|绝对路径或空字符串|指定 dns.json 的绝对路径。留空时使用内核默认 DNS，即使配置目录里有 dns.json 也不会加载。
+RouteConfigPath|绝对路径或空字符串|指向 route.json。rules 按顺序匹配，命中第一条就停止。单个网站的规则应排在通用规则之前。
+InboundConfigPath|绝对路径或空字符串|只用面板节点时留空。另开本机入口时填写 custom_inbound.json 路径，逐个核对监听地址、端口和账号。
+OutboundConfigPath|绝对路径或空字符串|指向 custom_outbound.json。默认路由引用 IPv4_out 和 block。给出口改名时，同步修改 route.json 的 outboundTag。
+GeoUpdate|对象|一台服务器上的所有节点共用。省略整段时，Linux 主服务默认每周日 09:55 UTC 更新。
+Enabled|true / false|默认 true。填 false 停止定时更新，仍可手动更新。保存后 systemd 自动同步计划，升级保留此设置。
+GeoIPURL|HTTPS 地址|GeoIP 数据文件的下载地址，默认取 MetaCubeX 最新的 geoip.dat。请使用不带密码和查询参数的直链。
+GeoSiteURL|HTTPS 地址|GeoSite 数据文件的下载地址。更换来源时，确认新库包含配置中引用的域名分类。
+GeoIPSHA256URL|HTTPS 地址|GeoIP 校验文件。省略时在 GeoIPURL 末尾加 .sha256sum。
+GeoSiteSHA256URL|HTTPS 地址|GeoSite 校验文件。省略时在 GeoSiteURL 末尾加 .sha256sum。
+Frequency|daily / weekly / monthly|每天、每周或每月检查一次。默认每周。文件内容相同就跳过更新。
+Weekday|Mon 到 Sun|每周更新用三字母英文缩写，默认 Sun，即周日。
+DayOfMonth|整数，1 到 28|每月更新时选择日期，默认 1 日。限制到 28 日，确保二月也能执行。
+Time|HH:MM|24 小时制，写成带引号的字符串。默认 "09:55"。
+TimeZone|UTC 或 IANA 时区名|省略时固定用 UTC。北京时间填 Asia/Shanghai，纽约时间填 America/New_York，夏令时由系统处理。
+ConnectionConfig|对象|这组设置对所有节点生效。四项超时按秒计算，缓冲区按 KiB 计算。
+Handshake|非负整数 · 秒|协议握手允许等待的时间。节点连接面板的超时由 ApiConfig.Timeout 控制。
+ConnIdle|非负整数 · 秒|双向都没有数据时保留连接的时间。值过小会断开长时间静默的连接，过大会占用更多资源。
+UplinkOnly|非负整数 · 秒|下载方向关闭后，仍允许上传的时间。
+DownlinkOnly|非负整数 · 秒|上传方向关闭后，仍允许下载的时间。这个值不限制正常下载的总时长。
+BufferSize|整数 · KiB|每条连接的缓冲区大小。建议先用 64。并发连接多时，调大可能明显增加内存占用。系统的 TCP 窗口另行设置。
+Nodes|对象列表，至少一项|每项对应一个面板节点。新增节点时复制完整条目，修改 NodeID 和协议，分配独立的监听地址或端口。
+PanelType|区分大小写的字符串|新装选 Xboard，使用 V2。兼容 UniProxy V1 时选 NewV2board 或 V2board。另支持 SSpanel、PMpanel、Proxypanel、V2RaySocks、GoV2Panel 和 BunPanel。
+ApiConfig|对象|每个节点的面板连接信息，包括面板地址、通信密钥、节点编号和协议。
+ApiHost|HTTP(S) 根地址|面板的 HTTPS 根地址，例如 https://panel.example.com。不要加 /api 或查询参数。证书须有效，请求不能跳转到登录页。
+ApiKey|非空字符串，敏感|填 Xboard 的服务器通信密钥。用户订阅令牌、机器令牌和 UUID 都不能用。分享配置前先删掉这个值。
+ApiKeyFile|绝对路径，选填|Xboard 和 UniProxy 可从只读文件加载令牌。使用此项时删除 ApiKey。单独更换令牌文件后，检查配置并重启。
+NodeID|正整数|填写「节点管理」中的节点编号。V2 查询不带协议类型。旧配置中不同协议共用编号时，切换前核对返回的协议和端口。不要填机器编号、用户 ID 或服务端口。
+NodeType|Vless / Vmess / Trojan / Shadowsocks|按面板选的协议填写，注意大小写。VLESS 配 XHTTP 仍填 Vless。旧配置写 V2ray 时，还要看 EnableVless。
+Timeout|非负整数 · 秒|每次请求面板最多等多久。模板写 30 秒，Xboard 节点省略或填 0 时只等 5 秒。设得太长，后面的同步任务也要等。
+SpeedLimit|非负数字 · Mbps|填 0 沿用面板给用户的限速。填 100 则在本节点按 100 Mbps 限速。超限后临时降速用 AutoSpeedLimitConfig。
+DeviceLimit|非负整数 · 来源 IP 数|填 0 跟随面板，正数指定本机上限。设备按来源 IP 估算。多人共用 Wi-Fi 可能少算，手机切换网络可能多算。
+RuleListPath|绝对路径或空字符串|每行一条 Go 正则表达式，跳过空行。表达式写错可能导致配置检查失败。DisableGetRule 为 true 时，本地规则也停用。
+EnableVless|布尔值|只有旧配置写 NodeType 为 V2ray 时才用它区分 VLESS 和 VMess。已填 Vless 就不用开。
+VlessFlow|字符串，旧面板选项|只有部分旧面板读取这里的值。Xboard 用户在面板里设置 flow。TCP 可选 xtls-rprx-vision，XHTTP 留空。
+DisableCustomConfig|布尔值，旧面板选项|只对 SSpanel 有效。设为 true 后跳过用户自定义配置。使用 Xboard 时无需改动。
+ControllerConfig|对象|本节点的监听地址、同步周期、嗅探和证书等设置。在 YAML 中与 ApiConfig 同级。
+ListenIP|本机 IP 地址|0.0.0.0 监听所有 IPv4 接口。只接收同机代理的连接，可填 127.0.0.1。也可以指定本机的 IPv6 地址。外部能否连接还取决于防火墙。
+SendIP|本机源 IP 地址|自动生成的直连出口使用的本机源 IP。自定义出口在 custom_outbound.json 里设置 sendThrough 或 sendThroughPool。绑定前确认网卡已有对应地址。
+UsePanelInterval|布尔值|设为 true 才会读取面板的同步间隔。PullInterval 或 PushInterval 填了正数时，该项仍用本机的值。旧配置省略这个开关时不读面板间隔。
+PullInterval|0 到 86400 的整数 · 秒|拉取配置、用户和在线信息的间隔。填 0 时使用面板周期或 UpdatePeriodic。间隔越长，新用户等待同步的时间越长。
+PushInterval|0 到 86400 的整数 · 秒|上报流量和在线 IP 的间隔。填 0 时使用面板周期或 UpdatePeriodic。间隔越短，请求越频繁，自动限速的统计周期也越短。
+UpdatePeriodic|0 到 86400 的整数 · 秒|如果本机和面板都没指定某项间隔，就用这个值。省略或填 0 时，同步按 60 秒算。证书检查也会用到它，建议填正数。
+DeviceOnlineMinTraffic|非负整数 · kB|每次上报时，用户的上传和下载合计低于这个值，就跳过这条在线记录。1 kB 按 1000 字节算。填 0 不过滤。流量照常计费。
+DisableUploadTraffic|布尔值|设为 true 会停止上报流量，在线 IP 仍可上报。这段时间已经统计的流量以后不会补报。需要计费就保持 false。
+DisableGetRule|布尔值|设为 true 时跳过面板和本地 RuleListPath 拦截规则的加载与更新。route.json 仍然生效。
+DisableSniffing|布尔值，总开关|设为 true 会关闭这个节点的嗅探，下面整组 Sniffing 都不再生效。客户端直接发来的域名仍能分流。只发 IP 时，按域名或协议拦截的规则可能失效。
+Sniffing|对象|省略整组时，识别 HTTP、TLS 和 QUIC，只用域名选出口，仍连接原 IP。升级保留已有的开关和列表。
+DestOverride|字符串列表|模板填 [http, tls, quic]。写了 Sniffing 却省略这一项时，按 ["http", "tls"] 处理。只看 TLS 填 ["tls"]。需要时加 fakedns。填 [] 时仍识别协议，但不用识别出的域名。https 和 ssl 等同于 tls，fakedns+others 按 fakedns 处理。
+RouteOnly|布尔值|设为 true 时用域名选出口，通常仍连接原 IP。设为 false 时可以重新查域名，连到另一个地址。写了 Sniffing 却省略这一项时按 false 处理。FakeDNS 分配的虚拟 IP 是例外。
+MetadataOnly|布尔值|设为 true 时不读取应用层数据，无法从中提取 TLS SNI 或 HTTP Host。按这些域名分流时保留 false。
+DomainsExcluded|域名规则列表|让某些网站跳过嗅探结果。["domain:example.org"] 包含子域名，["full:www.example.org"] 只匹配一个主机名。要拒绝访问请改路由。
+IPsExcluded|IP 或网段列表|按原目标 IP 排除嗅探结果，例如 ["192.0.2.0/24"]。同一个 IP 上的其他网站也会受影响。连接仍可通过。
+EnableDNS|布尔值|设为 true 时，自动生成的直连出口按 DNSType 解析。自定义出口单独看 streamSettings.sockopt.domainStrategy。
+DNSType|AsIs、Use 系列、Force 系列|保留域名用 AsIs。需要先查地址，可选 UseIP、UseIPv4、UseIPv6、UseIPv4v6 或 UseIPv6v4。查不到就停止连接，用对应的 ForceIP、ForceIPv4、ForceIPv6、ForceIPv4v6 或 ForceIPv6v4。两种地址都写时，排在前面的先查。IPOnDemand 在路由里设置。
+EnableProxyProtocol|布尔值|仅在前置代理会发送 PROXY 头，而且只有可信代理能连进来时开启。发给后端的 PROXY 头另看 ProxyProtocolVer。
+RequireREALITY|布尔值|仅接受面板下发的 Vless + REALITY，且禁止本地覆盖。首次校验失败时不监听，后续校验失败时保留原监听。check 不访问面板。此项不检查自定义入口，也不指定 TLS 密钥交换组。
+EnableREALITY|布尔值|用面板下发的 REALITY 时保留 false，面板里的 tls=2 仍生效。改用本机配置时设为 true，同时将 DisableLocalREALITYConfig 设为 false。
+DisableLocalREALITYConfig|布尔值|设为 true 后，节点只用面板的 REALITY 参数。想改成普通 TLS，还得一起改面板、证书和客户端。
+REALITYConfigs|对象，手动覆盖时填写|仅在本地覆盖时填写。指定目标和允许的域名。私钥或 Short ID 留空时可沿用面板已有的值，其余字段需逐项核对。
+Show|布尔值|开启 REALITY 调试日志。排错后改回 false，分享日志前删掉敏感信息。
+Dest|主机名或地址加端口|例如 example.com:443。目标须支持预期的 TLS 握手，SNI 要与目标匹配。请替换示例地址。
+ProxyProtocolVer|0 / 1 / 2|发往 REALITY 目标的 PROXY 头版本。0 关闭，1 用文本，2 用二进制。目标未明确支持时填 0。
+ServerNames|非空域名列表|列出允许的 SNI，只写域名，不加协议和端口。客户端的 serverName 要在列表里，也要与目标服务匹配。
+PrivateKey|字符串，敏感|本机的 X25519 私钥。用不带填充的 Base64URL 编码，解码后为 32 字节。用面板的私钥时留空。客户端只需要公钥。
+MinClientVer|空字符串或点分版本号|允许连接的最低 REALITY 客户端版本。最多三段，每段 0 到 255。要兼容旧客户端，通常留空。这个值与 Safari 指纹版本无关。
+MaxClientVer|空字符串或点分版本号|允许的最高 REALITY 客户端版本。最多三段，每段 0 到 255。通常留空，以免客户端升级后无法连接。
+MaxTimeDiff|非负整数 · 毫秒|两端时钟最多能差多少毫秒。填 0 不限制。设得太小，即使密钥正确也可能连不上。先确认两端都在自动校时。
+ShortIds|十六进制字符串列表|每个 Short ID 最多 16 个十六进制字符，长度须为偶数。用引号保留开头的零。请用自己的随机值，订阅里的 sid 要与其中一项相同。空列表和含一个空字符串的列表含义不同。
+CertConfig|对象|普通 TLS 的证书来源。CertMode 为 none 时，本机不提供普通 TLS 终止。REALITY 使用独立配置。
+CertMode|none / file / http / tls / dns|已有证书选 file。要通过 ACME 自动签发，选 http（80 端口）、tls（443 端口）或 dns（DNS 验证）。本机不处理普通 TLS 时选 none。
+RejectUnknownSni|布尔值|开启后，普通 TLS 会拒绝未知的 SNI。先确认每个客户端都发对了域名，共用端口的所有域名都有证书。
+CertDomain|证书域名|申请证书用的域名。客户端发来的 SNI 应在证书覆盖的范围内。
+CertFile|证书文件绝对路径|file 模式下填 PEM 证书链的路径。网站证书放在前面，后面接所需的中间证书。
+KeyFile|私钥文件绝对路径，敏感|file 模式下填配套的私钥路径。只给服务账号必要的读取权限，别把文件传给客户端。
+Provider|DNS 提供商标识|dns 模式下填内置 lego 支持的服务商名称，例如 alidns 或 cloudflare。账号凭据放进 DNSEnv。
+Email|有效邮箱地址|ACME 的联系邮箱。使用 http、tls 或 dns 验证时，换成自己能收信的地址。
+DNSEnv|键值对象，敏感|dns 模式下填写服务商要求的变量名和密钥。只授予验证域名所需的权限，别把实际值写进公开模板。
+RealityFallbackSpeedLimit|非负整数 · Kbps|每条 REALITY 回落连接的上传和下载分别限速。全新安装和从 XrayR 导入时，未设置的节点默认填 100。导入时保留已有值。手写配置省略或填 0 不限速。多条连接的带宽会叠加。无需开启 EnableFallback。
+EnableFallback|布尔值|让 VLESS 或 Trojan 把符合条件的请求交给另一个服务。启用 VLESS Encryption 时要关闭回落。REALITY 握手失败也无法靠回落解决。
+FallBackConfigs|对象列表|开启回落后，至少指定一个有效目标。可按 SNI、Alpn 和 Path 选择后端。指回原入口会造成循环。
+SNI|域名或空字符串|根据客户端发来的 TLS 服务器名选后端。留空作为默认匹配。REALITY 允许的域名另填 ServerNames。
+Alpn|协议名或空字符串|按双方协商的应用协议选后端，例如 h2 或 http/1.1。留空不限制。确认后端支持这个协议。
+Path|以 / 开头的路径或空字符串|按能识别出的 HTTP 路径选后端，例如 /health。留空不限制。XHTTP 的传输路径另在面板设置。
+Dest|端口字符串、主机加端口或本地套接字|回落目标。"80" 表示本机 80 端口，也可以写 127.0.0.1:8080。对应服务需要能处理转发来的请求。
+ProxyProtocolVer|0 / 1 / 2|发送给回落后端的 PROXY 头。0 关闭，1 用文本，2 用二进制。后端不支持时填 0。
+AutoSpeedLimitConfig|对象|按每个上报周期的平均速度判断是否临时限速。调整上报间隔也会改变统计时长。
+Limit|非负整数 · Mbps|填 0 关闭自动限速。填正数时，上传或下载只要有一个方向超过这个数，就记一次超限。两个方向分开算。
+WarnTimes|非负整数 · 次|允许连续超限的次数。填 0 时首次超限就限速，填 2 时第三次连续超限才限速。中间一次正常或没有流量，会重新计数。
+LimitSpeed|非负整数 · Mbps|触发后把速度限制到多少 Mbps。开启自动限速时填正数，一般低于 Limit。
+LimitDuration|非负整数 · 分钟|临时限速持续几分钟。开启时填正数。到期后要等节点再次检查才会解除。
+GlobalDeviceLimitConfig|对象|通过 Redis 汇总多个节点的设备数。Xboard 已有在线 IP 上报，单机部署通常无需另装 Redis。
+Enable|布尔值|设为 true 开启跨节点计数。先确认各节点都能稳定连接同一个 Redis。
+RedisNetwork|tcp / unix|多台服务器之间通常选 tcp，限制在可信私网内。同一台服务器上也可以选 unix 套接字。
+RedisAddr|主机加端口或套接字路径|tcp 模式填地址和端口。127.0.0.1:6379 只指向本机。多台节点要连同一个受保护的 Redis。unix 模式填套接字路径。
+RedisUsername|用户名或空字符串|启用 Redis ACL 时填服务专用账号。只开放需要的键，避免使用管理员账号。
+RedisPassword|字符串，敏感|填 Redis 密码，单独保管，限制配置文件的读取权限。模板留空，部署时不要把未认证的 Redis 开放到公网。
+RedisDB|非负整数|参与计数的节点要选同一个 Redis 逻辑库。换库号只能分开存放数据，账号权限仍需单独设置。
+Timeout|正整数 · 秒|等待 Redis 计数操作的最长时间。面板请求另看 ApiConfig.Timeout。
+Expiry|正整数 · 秒|本机缓存和 Redis 记录的保留时间。过短可能漏算在线设备，过长可能把离线设备也计入。
