@@ -199,7 +199,7 @@ func readLocalConfig(file string, cfg *panel.Config) error {
 	if v.UnmarshalExact(cfg, decodeFallbackLimit) != nil {
 		return errors.New("invalid configuration field or type, compare with config.yml.example")
 	}
-	return nil
+	return loadMulti(file, cfg)
 }
 
 func checkNode(node *panel.NodesConfig) error {

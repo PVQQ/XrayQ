@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	version  = "1.1.0"
+	version  = "1.1.0-multi.1"
 	codename = "XrayQ"
 )
 

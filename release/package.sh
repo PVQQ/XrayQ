@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export GOOS="${GOOS:-linux}" GOARCH="${GOARCH:-amd64}" CGO_ENABLED=0
 version="${1:-v$(awk -F '"' '/^[[:space:]]*version[[:space:]]*=/ {print $2}' cmd/version.go)}"
-[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release tag" >&2; exit 1; }
+[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-multi\.[0-9]+$ ]] || { echo "Invalid release tag" >&2; exit 1; }
 platform=$(jq -er --arg key "$GOOS-$GOARCH${GOARM:-}" '.[$key].friendlyName' .github/build/friendly-filenames.json)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -21,6 +21,7 @@ fi
 cp LICENSE README.md release/config/{dns.json,route.json,custom_inbound.json,custom_outbound.json,rulelist} "$work/"
 sh release/geodata.sh "$work"
 cp release/config/config.yml.example "$work/config.yml"
+cp release/config/multi-sni.yml.example "$work/"
 mkdir -p dist
 out="$PWD/dist"
 file="XrayQ-$platform.zip"

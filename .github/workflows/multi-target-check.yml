@@ -1,13 +1,21 @@
-name: REALITY multi-target lab
+name: Multi TCP packages
 on:
   push:
     branches: [feature/reality-multi-target]
 permissions:
   contents: read
 jobs:
-  test:
+  package:
+    if: "!startsWith(github.event.head_commit.message, 'Publish verified multi run ')"
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64, s390x]
+    env:
+      CGO_ENABLED: '0'
+      GOFLAGS: -trimpath
     steps:
       - uses: actions/checkout@v7
         with:
@@ -15,23 +23,63 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
-      - name: Build server and pinned client
+          cache-dependency-path: go.sum
+      - run: GOARCH=${{ matrix.arch }} bash release/package.sh
+      - name: Validate package, multi-sni.yml and TCP Vision
+        if: matrix.arch == 'amd64'
         run: |
-          export CGO_ENABLED=0
-          go build -o "$RUNNER_TEMP/xrayq" .
-          go build -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main
-          echo "XRAYQ_BIN=$RUNNER_TEMP/xrayq" >> "$GITHUB_ENV"
-          echo "XRAY_BIN=$RUNNER_TEMP/xray" >> "$GITHUB_ENV"
-      - name: External TLS check
-        if: contains(github.event.head_commit.message, '[live-tls]')
-        env:
-          XRAYQ_LIVE_TLS: '1'
-        run: go test -v -count=1 -run '^TestLiveFallback$' ./release/perf
-      - name: Local integration
-        if: always()
-        run: |
-          test -x "$XRAYQ_BIN"
-          go test -v -count=1 -run '^Test(MultiTarget|RealitySamePort)$' ./release/perf
+          d=$(mktemp -d)
+          unzip -q dist/XrayQ-linux-64.zip -d "$d"
+          export XRAYQ_BIN="$d/xrayq" XRAY_BIN="$d/xray"
+          "$XRAYQ_BIN" version | grep -F 'Xray-core 26.3.27'
+          sed -i "s|/etc/XrayQ/|$d/|g;s|panel.example.com|panel.invalid|;s/CHANGE_ME/ci-fixture/" "$d/config.yml"
+          "$XRAYQ_BIN" check -c "$d/config.yml" --assets "$d"
+          go build -o "$XRAY_BIN" github.com/xtls/xray-core/main
+          XRAYQ_LIVE_TLS=1 go test -v -count=1 -run '^TestLiveFallback$' ./release/perf
+          for fp in none chrome firefox ios edge qq hellosafari_16_0 safari; do
+            XRAYQ_FP="$fp" go test -v -count=1 -run '^TestMultiTarget$/^tcp$' ./release/perf
+          done
+          XRAYQ_REQUESTS=4800 go test -v -count=1 -run '^TestMultiTarget$/^tcp$' ./release/perf
       - name: Regression
-        if: always()
-        run: go test -count=1 -skip '^TestLego(Client|DNSCert|HTTPCert|RenewCert)$' ./app/... ./cmd/... ./common/... ./internal/... ./panel/... ./api/newV2board ./service/...
+        if: always() && matrix.arch == 'amd64'
+        run: |
+          go test -count=1 -skip 'TestLego(Client|DNSCert|HTTPCert|RenewCert)|[Xx][Hh][Tt][Tt][Pp]' ./app/... ./cmd/... ./common/... ./internal/... ./panel/... ./api/newV2board ./service/...
+          go vet ./...
+          CGO_ENABLED=1 go test -race -count=10 ./internal/targetmux
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+  publish:
+    if: github.repository == 'PVQQ/XrayQ' && startsWith(github.event.head_commit.message, 'Publish verified multi run ')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - name: Require successful build of exactly this tree on this branch
+        run: |
+          set -euo pipefail
+          [[ "$MESSAGE" =~ ^Publish\ verified\ multi\ run\ ([0-9]+)$ ]]
+          run=${BASH_REMATCH[1]}
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$run" | jq -er 'select(.conclusion=="success" and .event=="push" and .head_branch=="feature/reality-multi-target" and .path==".github/workflows/multi-target-check.yml" and .head_repository.full_name=="PVQQ/XrayQ") | .head_sha')
+          tree=$(gh api "repos/$GH_REPO/git/commits/$sha" --jq .tree.sha)
+          gh api "repos/$GH_REPO/git/commits/$GITHUB_SHA" | jq -e --arg tree "$tree" --arg sha "$sha" '.tree.sha==$tree and .parents[0].sha==$sha'
+          gh run download "$run" --pattern 'pkg-*' --dir pkgs
+          mkdir dist
+          for platform in linux-64 linux-arm64-v8a linux-s390x; do
+            file=XrayQ-$platform.zip
+            cp pkgs/*/"$file" pkgs/*/"$file.sha256" dist/
+          done
+          tag=$(gh api "repos/$GH_REPO/contents/cmd/version.go?ref=$sha" --jq .content | base64 -d | awk -F '"' '/^[[:space:]]*version[[:space:]]*=/ {print "v"$2}')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-multi\.[0-9]+$ ]]
+          cd dist
+          sha256sum -c ./*.sha256
+          gh release create "$tag" --target "$sha" --prerelease --latest=false --title "XrayQ $tag" --notes "Multi-SNI preview for VLESS TCP Vision with REALITY. Xray-core 26.3.27. See https://github.com/$GH_REPO/blob/$sha/release/perf/MULTI_TARGET.md for multi-sni.yml and limitations. Linux amd64, arm64 and s390x." ./*.zip ./*.sha256

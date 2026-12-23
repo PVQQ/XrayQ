@@ -67,6 +67,9 @@ func run() error {
 		return errors.New("invalid configuration fields or types")
 	}
 
+	if err := loadMulti(config.ConfigFileUsed(), panelConfig); err != nil {
+		return err
+	}
 	if _, err := panelConfig.GeoUpdate.Plan(); err != nil {
 		return err
 	}

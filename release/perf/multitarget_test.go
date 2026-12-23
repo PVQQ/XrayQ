@@ -136,7 +136,10 @@ func multiTest(t *testing.T, mode string, live bool) {
 	}))
 	t.Cleanup(panel.Close)
 	ctl := obj{"ListenIP": host, "RequireREALITY": true, "DisableLocalREALITYConfig": true, "PushInterval": 1, "PullInterval": 2, "AdditionalRealityTargets": targets}
-	if len(targets) == 0 {
+	if live {
+		check(os.WriteFile(filepath.Join(dir, "multi-sni.yml"), []byte("100: ["+strings.Join(sites[1:], ", ")+"]\n"), 0600))
+	}
+	if live || len(targets) == 0 {
 		delete(ctl, "AdditionalRealityTargets")
 	}
 	node := obj{"PanelType": "Xboard", "ApiConfig": obj{"ApiHost": panel.URL, "ApiKey": "test", "NodeType": "Vless", "NodeID": 100}, "ControllerConfig": ctl}

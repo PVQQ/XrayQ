@@ -30,7 +30,7 @@ func reloadCandidate(file string) (next *panel.Config, err error) {
 	if v.UnmarshalExact(&cfg, decodeFallbackLimit) != nil {
 		return nil, errors.New("invalid configuration fields or types")
 	}
-	if validateLocalConfig(&cfg) != nil {
+	if loadMulti(file, &cfg) != nil || validateLocalConfig(&cfg) != nil {
 		// Validation errors may include file paths. Keep them out of daemon logs.
 		return nil, errors.New("local validation failed, run xrayq check for details")
 	}
@@ -71,7 +71,7 @@ func runWatcher(ctx context.Context, file string, w *fsnotify.Watcher, apply fun
 			if !event.Has(fsnotify.Create | fsnotify.Write | fsnotify.Rename | fsnotify.Remove) {
 				continue
 			}
-			changed := filepath.Clean(event.Name) == file
+			changed := filepath.Clean(event.Name) == file || filepath.Clean(event.Name) == filepath.Join(filepath.Dir(file), multiFile)
 			// A projected volume can replace a symlink above the target.
 			if changed || target != file {
 				current, _ := filepath.EvalSymlinks(file)

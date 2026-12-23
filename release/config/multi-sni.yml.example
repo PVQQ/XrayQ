@@ -1,0 +1,6 @@
+# 放在 config.yml 同一目录，命名为 multi-sni.yml。
+# 使用 Xboard 父节点 ID。每个额外域名使用自身 443 端口。
+# 113:
+#   - www.royalcaribbean.com
+#   - www.paypal.com
+#   - gw.api.princess.com

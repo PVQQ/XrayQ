@@ -1,36 +1,27 @@
-# 单父节点、多 SNI 实验
+# Multi-SNI 预发布通道
 
-仅用于测试分支。核心沿用 go.mod 中的 Xray-core 26.3.27。
+基于 XrayQ 1.1.0 和 Xray-core 26.3.27。此版本验证了 VLESS + TCP Vision + REALITY。
 
-Xboard 父节点用 VLESS REALITY、TCP Vision 或 XHTTP，端口 443，单一 SNI 为 api.push.apple.com，目标为 api.push.apple.com:443，xver 为 0。XrayQ 只填写父节点 ID。将以下字段放到该节点已有的 ControllerConfig 下。
+只在 config.yml 配置 Xboard 父节点。示例父节点 113 使用 api.push.apple.com，目标 api.push.apple.com:443，xver 为 0。将下列内容保存到同目录的 multi-sni.yml。
 
 ```yaml
-RequireREALITY: true
-DisableLocalREALITYConfig: true
-AdditionalRealityTargets:
-  - ServerName: www.royalcaribbean.com
-    Dest: www.royalcaribbean.com:443
-  - ServerName: www.paypal.com
-    Dest: www.paypal.com:443
-  - ServerName: gw.api.princess.com
-    Dest: gw.api.princess.com:443
+113:
+  - www.royalcaribbean.com
+  - www.paypal.com
+  - gw.api.princess.com
 ```
 
-复制出的订阅条目只修改显示名和客户端 SNI。保持地址、端口、公钥、short ID、用户 UUID、传输参数、倍率和可用用户组一致。XHTTP Host 与路径也要保持一致。确认订阅导出后没有被面板覆盖。子节点不连接后端，无法独立授权、限速或统计。拥有父节点权限的用户可以手动切换到任一已配置 SNI。
+每个额外域名回落到自身 443 端口。只填信任的外部目标，不要指回本机入口。额外域名忽略大小写去重，不要重复面板域名。每个父节点最多 31 个额外域名。跨面板 ID 冲突会拒绝加载。使用面板密钥，不能同时配置本地 REALITY 覆盖或同节点的 AdditionalRealityTargets。早期测试版请先移除 config.yml 里的额外列表。
 
-删除额外列表并重启即可恢复原行为。启用时，内核向本机回环端口发起目标连接，转发器读取 ClientHello 后按静态表转发原始字节。未知或缺失 SNI 关闭连接。每个父节点含主域名最多 32 项，最多同时处理 512 条目标连接，读取 ClientHello 和拨号各限 8 秒，回落连接最长 5 分钟。目标连接上限不等于代理用户上限。只填受信任目标，不要指回本机入口。第三方站点的可达性、证书与 TLS 策略会变化。
+配置文件可省略。未列出的节点沿用原行为。保存时会触发配置重载，可能断开连接。建议先用临时文件编辑再原子替换。运行 xrayq check 并查看日志。离线检查不连接面板，最终的 REALITY 参数以启动时面板返回为准。
 
-## 本地复现
+子节点仅用于订阅展示，保持地址、端口、公钥、short ID、UUID、传输、倍率和用户组一致。父节点用户可使用任一已配置域名，不能按子节点独立授权或计费。切回 main 后保留该文件，额外域名停止服务。请同步调整对外订阅。
 
-在仓库根目录运行。Linux 压测使用 /proc 读取服务端峰值 RSS。所有负载只在回环地址运行。
+未匹配 SNI 会关闭连接。每父节点最多 512 条同时进行的目标连接，读取 ClientHello 和拨号各限 8 秒，回落连接最长 5 分钟。第三方站点的可用性和证书可能变化。
 
-```sh
-d=$(mktemp -d)
-export XRAYQ_BIN="$d/xrayq" XRAY_BIN="$d/xray"
-go build -o "$XRAYQ_BIN" .
-go build -o "$XRAY_BIN" github.com/xtls/xray-core/main
-go test -v -count=1 -run '^Test(MultiTarget|RealitySamePort)$' ./release/perf
-XRAYQ_REQUESTS=600 go test -v -count=1 -run '^TestMultiTarget$' ./release/perf
-```
+## 复测
 
-XRAYQ_SINGLE=1 切到单域名基线，XRAYQ_FP 指定客户端指纹。负载模式使用四个客户端、12 并发，每请求上传和下载各 64 KiB。普通模式另测撤权后的新连接。TestLiveFallback 需显式设置 XRAYQ_LIVE_TLS=1，仅检查外部 TLS 握手及证书，核心也会发起目标预连接。测试面板与入口使用本地临时端口。
+Linux 下指定 XRAYQ_BIN 和 XRAY_BIN 的绝对路径，运行
+`go test -count=1 -run '^TestMultiTarget$/^tcp$' ./release/perf`。
+回环测试使用四个独立的临时端口和内嵌目标。设置 XRAYQ_REQUESTS=4800 执行 12 并发、双向各 64 KiB 的本地测试。
+TestLiveFallback 需要显式设置 XRAYQ_LIVE_TLS=1，使用独立配置文件验证四个目标的 TLS 证书。
