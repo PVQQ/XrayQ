@@ -4,6 +4,10 @@
 
 XrayQ 是基于 [XrayR](https://github.com/XrayR-project/XrayR) 的 Xboard 节点后端。每台 VPS 直接向面板取配置和用户列表，回传流量和在线 IP。只用 Xboard 的「节点管理」就能部署，无需绑定「服务器管理」或安装 Xboard-Node。
 
+| [节点手册](https://pvqq.github.io/XrayQ/) | [配置生成器](https://pvqq.github.io/XrayQ/generator.html) |
+| --- | --- |
+| [![节点手册首页，左侧是章节目录，右侧是安装和迁移入口](docs/images/guide.png)](https://pvqq.github.io/XrayQ/) | [![配置生成器，填写面板地址、节点 ID 和端口](docs/images/generator.png)](https://pvqq.github.io/XrayQ/generator.html) |
+
 ## 全新安装
 
 要沿用 XrayR 配置，请直接看[从 XrayR 迁移](#从-xrayr-迁移)。先做全新安装会占用导入所需的目录。
@@ -93,6 +97,10 @@ GeoUpdate:
 `sudo xrayq update_geo` 立即检查更新。新库通过校验后，新连接按新规则分流，已建立的连接保留原出口。失败时保留原规则，不会自动重启服务。用 `sudo xrayq update_geo rollback` 恢复上一对文件。迁移后记得查旧的 crontab，禁用 XrayR 自启仍挡不住定时任务执行 `XrayR restart`。
 
 ## 改配置和排错
+
+用安装脚本部署后，运行 `sudo xrayq` 打开管理菜单。
+
+<img src="docs/images/menu.png" width="420" alt="XrayQ 管理菜单，包含安装、更新、启停、日志、规则库和版本通道等选项">
 
 | 要做的事 | 从哪里查 |
 | --- | --- |
