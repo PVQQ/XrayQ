@@ -16,7 +16,7 @@ sudo xrayq version</code></pre>
 <p>首次切换会创建只含注释的 <code>/etc/XrayQ/multi-sni.yml</code>，不会覆盖已有文件。查询版本需要 <code>jq</code> 或 <code>python3</code>。以后运行 <code>sudo xrayq update</code> 会留在 multi 通道。</p>
 <h3 id="domains">添加额外域名</h3>
 <p>保存 <code>multi-sni.yml</code> 会立即触发重载。同一服务里的所有节点都会重建，现有连接会断开，请选用户少的时候操作。</p>
-<p>请用 <code>sudoedit</code> 编辑。它改的是临时副本，退出编辑器后才写回原文件，整个过程只重载一次。直接用 <code>nano</code> 或 <code>vim</code> 打开原文件，编辑途中每次保存都会触发重载。</p>
+<p>建议使用 <code>sudoedit</code> 编辑。它修改的是临时副本，退出编辑器后才写回原文件，避免编辑过程中反复触发重载。直接使用 <code>nano</code> 或 <code>vim</code> 编辑原文件时，多次保存可能导致用户反复断线。</p>
 <p>假设父节点编号是 113，面板里的 SNI 是 <code>api.push.apple.com</code>，目标是 <code>api.push.apple.com:443</code>。运行 <code>sudoedit /etc/XrayQ/multi-sni.yml</code>，写入下面四行。第一行是父节点编号，也就是 <code>config.yml</code> 里的 <code>NodeID</code>。</p>
 <pre data-lang="YAML · /etc/XrayQ/multi-sni.yml"><code>113:
   - www.royalcaribbean.com
