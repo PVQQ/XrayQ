@@ -149,6 +149,7 @@ sudo xrayq check certs --within 336h --json</code></pre>
 DisableLocalREALITYConfig: true
 CertConfig:
   CertMode: none</code></pre>
+<p>想让一个节点同时接受多个 SNI，请看 <a href="./multi-sni.html">Multi-SNI 多域名</a>。这项功能目前在 multi 预发布通道。</p>
 <h3 id="reality-fallback">REALITY 回落占用多少带宽？</h3>
 <p>未通过 REALITY 认证的连接可能会被转发到目标站。使用下面的配置时，每条回落连接上传、下载各限 100 Kbps。通过认证的代理流量不受这项限制，客户端无需刷新订阅。</p>
 <pre data-lang="YAML · ControllerConfig 下"><code>RealityFallbackSpeedLimit: 100</code></pre>
@@ -245,6 +246,7 @@ sing-box version</code></pre>
 </tbody></table>
 <h3 id="files">配置文件对照表</h3>
 <table><thead><tr><th>要做的事</th><th>配置文件</th><th>在 config.yml 里找</th></tr></thead><tbody>
+<tr><td>给 REALITY 节点加多个 SNI</td><td><a href="./multi-sni.html">multi-sni.yml</a></td><td>不用填。放在主配置同一目录，仅 multi 通道读取</td></tr>
 <tr><td>加一个本机入口</td><td><a href="./inbound.html">custom_inbound.json</a></td><td>InboundConfigPath</td></tr>
 <tr><td>绑定出口 IP</td><td><a href="./outbound.html">custom_outbound.json</a></td><td>OutboundConfigPath</td></tr>
 <tr><td>指定网站走哪个出口</td><td><a href="./routing.html">route.json</a></td><td>RouteConfigPath</td></tr>
@@ -439,7 +441,7 @@ sudo xrayq check
 sudo xrayq status
 sudo journalctl -u xrayq -n 80 --no-pager</code></pre>
 <h3>更新节点程序</h3>
-<p>先备份程序和配置。下面的命令会下载并校验最新正式版。正在运行的服务会重启，已有连接会断开。只需更新管理菜单时，单独运行 <code>sudo xrayq update_shell</code>。</p>
+<p>先备份程序和配置。下面的命令会下载并校验最新正式版。已切到 <a href="./multi-sni.html#switch-channel">multi 通道</a>的服务会更新到最新的 multi 版本。正在运行的服务会重启，已有连接会断开。只需更新管理菜单时，单独运行 <code>sudo xrayq update_shell</code>。</p>
 <pre data-lang="BASH"><code>sudo xrayq update
 sudo xrayq version</code></pre>
 <div class="note"><strong>证书固定。</strong> 鉴于 <a href="https://pkg.go.dev/vuln/GO-2026-6651">GO-2026-6651</a>，XrayQ 拒绝非空的 <code>pinnedPeerCertSha256</code>。依赖该字段的部署应使用已修复的核心，保留证书验证。面板的 XHTTP extra 在拉取时检查。</div>

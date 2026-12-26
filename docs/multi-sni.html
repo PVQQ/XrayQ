@@ -1,0 +1,78 @@
+<h2>Multi-SNI 多域名</h2>
+<p>一个 REALITY 节点默认只认面板里填的那个 SNI。Multi-SNI 让同一个端口再接受最多 31 个域名，每个域名回落到自己的网站。节点的地址、端口、密钥和用户都不用换。</p>
+<div class="note"><strong>预发布功能。</strong> 目前只在 multi 通道提供，从 <a href="https://github.com/{{OWNER}}/XrayQ/releases/tag/v1.1.0-multi.1">v1.1.0-multi.1</a> 开始支持。正式版不读取 <code>multi-sni.yml</code>。建议先在一台测试机上验证。</div>
+<nav class="jump" aria-label="Multi-SNI 小节"><a href="#requirements">适用条件</a><a href="#switch-channel">切换通道</a><a href="#domains">添加域名</a><a href="#subscription">调整订阅</a><a href="#verify">验证</a><a href="#errors">排错</a><a href="#back">切回正式版</a></nav>
+<h3 id="requirements">适用条件</h3>
+<ul><li>节点使用 VLESS + TCP + REALITY + Vision。预发布版只验证了这个组合。</li>
+<li><code>config.yml</code> 里写的是 <code>PanelType: Xboard</code> 和 <code>NodeType: Vless</code>。</li>
+<li>REALITY 参数<a href="./tls.html">由面板下发</a>，<code>xver</code> 为 0，没有启用本机覆盖。</li>
+<li>主服务用安装脚本部署。下面的切换命令不适用于 Docker Compose 和<a href="./pilot.html">独立测试服务</a>。</li></ul>
+<h3 id="switch-channel">切换到 multi 通道</h3>
+<p>先备份程序和配置。<code>switch</code> 命令会直接执行，不再询问。正在运行的服务会重启，现有连接会断开。</p>
+<pre data-lang="BASH"><code>sudo xrayq update_shell
+sudo xrayq switch multi
+sudo xrayq version</code></pre>
+<p>第一条更新管理脚本。第二条下载最新的 multi 版本，校验 SHA-256，再用本机配置预检。预检没通过时，原程序和服务保持不变。重启后没有就绪时，脚本会退回原版本。最后显示的版本号应带有 <code>-multi</code>。也可以运行 <code>sudo xrayq</code>，在菜单里选 26。</p>
+<p>首次切换会创建只含注释的 <code>/etc/XrayQ/multi-sni.yml</code>，不会覆盖已有文件。查询版本需要 <code>jq</code> 或 <code>python3</code>。以后运行 <code>sudo xrayq update</code> 会留在 multi 通道。</p>
+<h3 id="domains">添加额外域名</h3>
+<p>保存 <code>multi-sni.yml</code> 会立即触发重载。同一服务里的所有节点都会重建，现有连接会断开，请选用户少的时候操作。</p>
+<p>建议使用 <code>sudoedit</code> 编辑。它修改的是临时副本，退出编辑器后才写回原文件，避免编辑过程中反复触发重载。直接使用 <code>nano</code> 或 <code>vim</code> 编辑原文件时，多次保存可能导致用户反复断线。</p>
+<p>假设父节点编号是 113，面板里的 SNI 是 <code>api.push.apple.com</code>，目标是 <code>api.push.apple.com:443</code>。运行 <code>sudoedit /etc/XrayQ/multi-sni.yml</code>，写入下面四行。第一行是父节点编号，也就是 <code>config.yml</code> 里的 <code>NodeID</code>。</p>
+<pre data-lang="YAML · /etc/XrayQ/multi-sni.yml"><code>113:
+  - www.royalcaribbean.com
+  - www.paypal.com
+  - gw.api.princess.com</code></pre>
+<p>编号和域名都换成自己的。同一个文件可以写多个父节点，没写到的节点沿用原来的设置。</p>
+<ul><li>只写完整域名，不加协议、端口或通配符。每个域名固定回落到自身的 443 端口。</li>
+<li>不要重复面板里已有的域名，也不要填子节点编号。</li>
+<li>只选信任的外部网站，确认服务器能连上，对方支持 TLS 1.3。不要指回本机入口，否则会造成循环。</li>
+<li>早期测试时在 <code>config.yml</code> 写过 <code>AdditionalRealityTargets</code> 的，先删掉。</li>
+<li>列出的节点自动按 <code>RequireREALITY: true</code> 处理，只接受面板下发的 REALITY 参数。</li>
+<li>以后要把面板的 SNI 改成列表里的某个域名，先从 <code>multi-sni.yml</code> 删掉它，再改面板。顺序反了，节点会停止同步用户，服务重启后也起不来。</li></ul>
+<p>保存后检查配置，再查看日志。按 Ctrl+C 退出日志。</p>
+<pre data-lang="BASH"><code>sudo xrayq check
+sudo xrayq log</code></pre>
+<p><code>check</code> 只读本机文件，不访问面板。额外域名和面板域名重复这类问题，要到节点启动时才会写进日志。</p>
+<h3 id="subscription">让用户拿到新域名</h3>
+<p>服务端加了域名，订阅不会跟着变。在 Xboard 里给父节点添加子节点，每个额外域名对应一个。</p>
+<table><thead><tr><th>子节点的设置</th><th>怎么填</th></tr></thead><tbody>
+<tr><td>SNI</td><td><code>multi-sni.yml</code> 里的一个域名</td></tr>
+<tr><td>地址、端口、公钥、Short ID</td><td>和父节点相同</td></tr>
+<tr><td>传输方式、flow、倍率、用户组</td><td>和父节点相同</td></tr>
+</tbody></table>
+<p>子节点只用来在订阅里多显示一条线路，不用写进 <code>config.yml</code>。流量统计都记在父节点上。能用父节点的用户，也能用任何一个已配置的域名，无法按子节点单独授权或计费。</p>
+<p>手动添加节点的用户，复制原节点后只改 SNI 即可。</p>
+<h3 id="verify">逐个验证域名</h3>
+<p>先在另一台电脑上检查回落。把 <code>node.example.com:443</code> 换成节点的地址和端口，两处域名换成要检查的那个。</p>
+<pre data-lang="BASH"><code>openssl s_client -connect node.example.com:443 \
+  -servername www.royalcaribbean.com \
+  -verify_hostname www.royalcaribbean.com \
+  -tls1_3 -verify_return_error -brief &lt;/dev/null</code></pre>
+<p>看到 <code>Verification: OK</code>，而且 <code>Verified peername</code> 是这个域名，或能匹配它的通配符（如 <code>*.example.com</code>），说明回落正常。换一个没配置过的域名再试，节点应当直接关闭连接。</p>
+<p>再用测试账号刷新订阅，逐个连接子节点并打开网页。等一个<a href="./sync.html">上报周期</a>，到面板确认流量记在父节点上。</p>
+<h3 id="limits">连接限制</h3>
+<ul><li>SNI 不在已配置的域名里时，连接会关闭，不会转到面板填的目标。</li>
+<li>每个父节点同时最多有 512 条目标连接。超出后，新的目标连接会直接关闭。读取 ClientHello 和连接目标各限 8 秒，回落连接最长 5 分钟。</li>
+<li><a href="./tls.html#reality-fallback">回落限速</a>对所有域名都有效。</li>
+<li>第三方网站可能更换证书或停用域名，请定期重做上面的检查。</li></ul>
+<h3 id="errors">没有生效或启动失败</h3>
+<ul><li>日志出现 <code>Reload rejected</code> 时，原节点继续运行。日志不写具体原因，运行 <code>sudo xrayq check</code> 查看。</li>
+<li>出现 <code>Reload failed</code> 时，服务会尝试退回重载前的配置，退回也失败就会退出。原因可能在文件里，也可能是当时连不上面板。先看它前面的那条日志。</li></ul>
+<p>磁盘上的文件不会自动还原，重启或更新前先改好。下表最后两条要到节点启动或同步时才写进日志，这时 <code>check</code> 仍会通过。其余各条都能用 <code>check</code> 查到。</p>
+<table><thead><tr><th>提示中的文字</th><th>先查什么</th></tr></thead><tbody>
+<tr><td><code>requires a single NodeID mapping</code></td><td>YAML 格式有误。检查冒号和缩进，不要用 Tab。</td></tr>
+<tr><td><code>expected domain at line</code></td><td>这一行是空的，或者不是完整域名。</td></tr>
+<tr><td><code>expected Xboard Vless parent</code></td><td><code>config.yml</code> 里没有这个编号，或者它不是 Xboard 的 Vless 节点。也可能误填了子节点编号。</td></tr>
+<tr><td><code>ambiguous NodeID</code></td><td><code>config.yml</code> 里有多个节点使用这个编号，不同面板的也算。</td></tr>
+<tr><td><code>remove inline targets</code></td><td>删掉这个节点的 <code>AdditionalRealityTargets</code>。</td></tr>
+<tr><td><code>expected a unique positive NodeID and nonempty list</code></td><td>编号重复、不是正整数，或者域名没有写成列表。</td></tr>
+<tr><td><code>invalid domain, local REALITY override or too many entries</code></td><td>域名写法、本机 REALITY 覆盖，以及 31 个的上限。</td></tr>
+<tr><td><code>invalid or duplicate REALITY target</code></td><td>额外域名是否和面板里的 SNI 重复。</td></tr>
+<tr><td><code>requires one panel Vless REALITY server name and xver=0</code></td><td>面板节点是否启用了 REALITY，<code>xver</code> 是否为 0。</td></tr>
+</tbody></table>
+<h3 id="back">切回正式版</h3>
+<p>先在面板隐藏使用额外域名的子节点，让用户刷新订阅。切回后额外域名停止服务，仍在用它们的客户端会连不上。</p>
+<pre data-lang="BASH"><code>sudo xrayq switch main
+sudo xrayq version</code></pre>
+<p>这会安装最新正式版并重启服务，同一进程里的节点都会断开一次。<code>multi-sni.yml</code> 会保留，下次切到 multi 通道时继续使用。</p>
+<p><a href="https://github.com/{{OWNER}}/XrayQ/blob/feature/reality-multi-target/release/perf/MULTI_TARGET.md">预发布说明和复测方法</a> · <a href="https://github.com/{{OWNER}}/XrayQ-scripts#%E5%88%87%E6%8D%A2-main-%E5%92%8C-multi">管理脚本的通道说明</a></p>

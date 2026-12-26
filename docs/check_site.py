@@ -41,13 +41,14 @@ class Page(HTMLParser):
 
 root = Path(sys.argv[1])
 pages = {path.name: Page(path) for path in root.glob('*.html')}
-assert len(pages) == 21
-for name in ('config', 'inbound', 'outbound', 'routing', 'dns', 'rules', 'geo'):
+assert len(pages) == 22
+for name in ('config', 'multi-sni', 'inbound', 'outbound', 'routing', 'dns', 'rules', 'geo'):
     assert name + '.html' in pages
 for file in ('config.yml', 'custom_inbound.json', 'custom_outbound.json', 'route.json', 'dns.json'):
     assert (root / file).is_file()
 files = {
     'config': ('主配置', 'config.yml'),
+    'multi-sni': ('Multi-SNI 多域名', 'multi-sni.yml'),
     'inbound': ('自定义本机入口', 'custom_inbound.json'),
     'outbound': ('自定义出口', 'custom_outbound.json'),
     'routing': ('路由策略', 'route.json'),
@@ -140,4 +141,4 @@ assert all(x.is_file() and x.suffix in ('.css','.html','.js','.yml','.json','.zi
 with zipfile.ZipFile(root / 'RealityPilot.zip') as package:
     assert set(package.namelist()) == {'RealityPilot/' + f for f in ('config.json', 'Plugin.php', 'Subscription.php')}
     assert package.testzip() is None
-print('Links and anchors OK, 20 chapters, 8 figures, 107 fields, plugin archive verified')
+print('Links and anchors OK, 21 chapters, 8 figures, 107 fields, plugin archive verified')

@@ -32,12 +32,12 @@ def read_page(filename):
 source = read_page('index.html')
 search = []
 sections = dict(re.findall(r'<section id="(\w+)">\s*(.*?)</section>', source, re.S))
-for slug in ('pilot', 'generator', 'inbound', 'outbound', 'dns', 'rules'):
+for slug in ('pilot', 'generator', 'multi-sni', 'inbound', 'outbound', 'dns', 'rules'):
     sections[slug] = read_page(slug + '.html')
 groups = {
     '安装与连接': ['start', 'panel', 'protocol', 'tls'],
     '客户端与测试': ['client', 'pilot', 'generator'],
-    '配置文件': ['config', 'inbound', 'outbound', 'routing', 'dns', 'rules', 'geo'],
+    '配置文件': ['config', 'multi-sni', 'inbound', 'outbound', 'routing', 'dns', 'rules', 'geo'],
     '常用设置': ['reference', 'sniff', 'sync', 'warp'],
     '维护与排错': ['ops', 'bench'],
 }
@@ -194,8 +194,9 @@ def home():
 
 sections['reference'] = reference()
 titles = {k: re.search(r'<h2>(.*?)</h2>', v).group(1) for k, v in sections.items()}
-files = dict(config='config.yml', inbound='custom_inbound.json', outbound='custom_outbound.json',
-             routing='route.json', dns='dns.json', rules='rulelist', geo='geoip.dat / geosite.dat')
+files = {'config': 'config.yml', 'multi-sni': 'multi-sni.yml', 'inbound': 'custom_inbound.json',
+         'outbound': 'custom_outbound.json', 'routing': 'route.json', 'dns': 'dns.json',
+         'rules': 'rulelist', 'geo': 'geoip.dat / geosite.dat'}
 labels = dict(titles, pilot='REALITY 兼容性测试', generator='配置生成器')
 assert set(order) == set(labels)
 build_plugin()
